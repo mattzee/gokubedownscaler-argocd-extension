@@ -41,6 +41,12 @@ In the UI it adds:
   park or hand back to the schedule;
 - a **Parking** view on the Application.
 
+## Compatibility
+
+| Extension | Argo CD | GoKubeDownscaler |
+| --- | --- | --- |
+| v0.1.x | 3.5 (tested); 3.x expected | a build that treats expired force windows as unset |
+
 ## Requirements
 
 - Argo CD 3.x with UI extensions enabled; built and tested against 3.5.
@@ -60,7 +66,7 @@ layer these onto your values:
 
 1. [`examples/values-extension.yaml`](examples/values-extension.yaml): the
    chart's extension installer downloads a release tarball and checks its
-   checksum.
+   checksum (`extension.tar`, `extension_checksums.txt`).
 2. [`examples/values-parking-actions.yaml`](examples/values-parking-actions.yaml):
    the `start`, `park` and `clear` actions, generated from [`actions/`](actions).
 3. [`examples/values-rbac.yaml`](examples/values-rbac.yaml): who may run them.
@@ -96,8 +102,12 @@ make dist VERSION=v0.1.0
   docker-desktop cluster from a published chart, to try the extension against a
   real downscaler.
 
-Pushing a `v*` tag builds the tarball and checksum and attaches them to a
-GitHub release.
+## Releasing
+
+Push a tag: `v0.1.0` for a release, `v0.1.0-rc.1` for a pre-release. The
+release workflow runs the same checks as CI, builds `extension.tar` (the
+extension's `.js` under `resources/`, stamped with the version) and
+`extension_checksums.txt`, and attaches both to the GitHub release.
 
 ## License
 

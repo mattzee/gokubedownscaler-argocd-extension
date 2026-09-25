@@ -4,7 +4,9 @@
 # resources/parking/extension-parking.js into argocd-server's extensions dir.
 #
 # Pin a release; mirror the two files into your own artifact store if your
-# cluster cannot reach GitHub.
+# cluster cannot reach GitHub. For a host that needs authentication (a private
+# repository's release assets, an internal store), mount a file of HTTP headers
+# and set EXTENSION_HTTP_HEADERS_FILE (see argocd-extension-installer).
 server:
   extensions:
     enabled: true
@@ -16,6 +18,6 @@ server:
           - name: EXTENSION_VERSION
             value: v0.1.0
           - name: EXTENSION_URL
-            value: https://github.com/mattzee/argocd-extension-parking/releases/download/v0.1.0/extension.tar.gz
+            value: https://github.com/mattzee/argocd-extension-parking/releases/download/v0.1.0/extension.tar
           - name: EXTENSION_CHECKSUM_URL
             value: https://github.com/mattzee/argocd-extension-parking/releases/download/v0.1.0/extension_checksums.txt
