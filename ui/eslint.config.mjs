@@ -17,6 +17,14 @@ export default tseslint.config(
             ...reactHooks.configs.recommended.rules
         }
     },
+    // Unit tests: run by Vitest in Node.
+    {
+        files: ['test/**/*.ts'],
+        extends: [js.configs.recommended, ...tseslint.configs.recommended],
+        languageOptions: {
+            globals: globals.node
+        }
+    },
     // webpack config: Node CommonJS.
     {
         files: ['webpack.config.js'],
@@ -26,9 +34,9 @@ export default tseslint.config(
             sourceType: 'commonjs'
         }
     },
-    // ESM config files (this file): Node globals, module syntax (the default).
+    // ESM config files: Node globals, module syntax (the default).
     {
-        files: ['eslint.config.mjs'],
+        files: ['eslint.config.mjs', 'vitest.config.mjs'],
         extends: [js.configs.recommended],
         languageOptions: {
             globals: globals.node

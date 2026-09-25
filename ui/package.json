@@ -8,8 +8,8 @@
     "build": "webpack --mode production",
     "build:dev": "webpack --mode development",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . && prettier --check \"src/**/*.{ts,tsx}\"",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\"",
+    "lint": "eslint . && prettier --check \"{src,test}/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"{src,test}/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
