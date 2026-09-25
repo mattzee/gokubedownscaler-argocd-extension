@@ -1,22 +1,37 @@
 name: release
 
+# Push a tag to release: v1.2.3 is a release, v1.2.3-rc.1 (anything with a "-")
+# a pre-release. The tests run first; the tarball and checksum are attached to
+# the GitHub release that argocd-extension-installer downloads from.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yaml
+
   release:
+    needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
       - name: Build
-        run: make dist VERSION=${GITHUB_REF_NAME}
+        run: make dist VERSION="$GITHUB_REF_NAME"
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/extension.tar.gz dist/extension_checksums.txt \
-            --title "$GITHUB_REF_NAME" --generate-notes
+          flags=(--title "$TAG" --generate-notes --verify-tag)
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/extension.tar dist/extension_checksums.txt "${flags[@]}" --repo "$GITHUB_REPOSITORY"
