@@ -35,6 +35,16 @@ configs:
       definitions:
       - name: start
         action.lua: |
+          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- discovery.lua marks the actions disabled there, but Argo CD does not check
+          -- `disabled` when an action runs through the API or CLI, so anyone with the
+          -- RBAC grant could otherwise run them on any Namespace in the Application.
+          do
+            local ann = obj.metadata.annotations
+            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
+              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            end
+          end
           -- Shared by start and park: an absolute downscaler timespan "<now> - <end>"
           -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
           -- Presets only; a free-form duration would let a typo park something for a
@@ -118,6 +128,16 @@ configs:
           return obj
       - name: park
         action.lua: |
+          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- discovery.lua marks the actions disabled there, but Argo CD does not check
+          -- `disabled` when an action runs through the API or CLI, so anyone with the
+          -- RBAC grant could otherwise run them on any Namespace in the Application.
+          do
+            local ann = obj.metadata.annotations
+            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
+              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            end
+          end
           -- Shared by start and park: an absolute downscaler timespan "<now> - <end>"
           -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
           -- Presets only; a free-form duration would let a typo park something for a
@@ -201,6 +221,16 @@ configs:
           return obj
       - name: clear
         action.lua: |
+          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- discovery.lua marks the actions disabled there, but Argo CD does not check
+          -- `disabled` when an action runs through the API or CLI, so anyone with the
+          -- RBAC grant could otherwise run them on any Namespace in the Application.
+          do
+            local ann = obj.metadata.annotations
+            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
+              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            end
+          end
           -- Clear: remove both force keys and hand the namespace back to its schedule.
           -- Also the break-glass for a pinned "true" left by an operator.
           if obj.metadata.annotations ~= nil then

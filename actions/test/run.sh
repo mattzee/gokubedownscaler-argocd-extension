@@ -14,13 +14,14 @@
 #                key removed in the same patch, presets only
 #   until      - an explicit end in whole Unix seconds, bounded (26h start, 14d park)
 #   clear      - both force keys removed, pinned "true" included
+#   opt-in     - every action refuses a namespace without environment-parking/enabled: "true"
 #   utc()      - fixed-epoch formatting, run when a lua interpreter is present
 #                (brew install lua); the run-action cases only see "now"
 set -uo pipefail
 cd "$(dirname "$0")"
 
 # Regenerate the ConfigMap from the .lua sources so the test never runs stale Lua.
-bash ../render.sh >/dev/null
+bash ../render.sh >/dev/null || { echo "render.sh failed"; exit 1; }
 CM=argocd-cm.yaml
 
 pass=0; fail=0
@@ -129,8 +130,23 @@ out=$(run_action enabled-force-uptime clear);   removed "$out" force-uptime   &&
 out=$(run_action enabled-force-downtime clear); removed "$out" force-downtime && ok "clear removes force-downtime" || bad "clear removes force-downtime" "$out"
 out=$(run_action enabled-pinned clear);         removed "$out" force-uptime   && ok "clear removes a pinned \"true\"" || bad "clear removes pinned" "$out"
 out=$(run_action enabled-clean clear);          [ -z "$(echo "$out" | grep '^[<>]')" ] && ok "clear on a clean namespace changes nothing" || bad "clear on clean is a no-op" "$out"
-out=$(run_action no-annotations clear);         echo "$out" | grep -q '"level":"fatal"' && bad "clear tolerates nil annotations" "$out" || ok "clear tolerates nil annotations"
 out=$(run_action enabled-force-uptime clear);   echo "$out" | grep -q 'downscaler/uptime' && bad "clear leaves the schedule alone" "$out" || ok "clear leaves downscaler/uptime alone"
+
+# --- opt-in ---------------------------------------------------------------------
+# Argo CD does not check discovery's `disabled` when an action runs through the
+# API or CLI, so every action must refuse a namespace that has not opted in.
+echo "opt-in"
+refuse() { # action, fixture, params...
+  local out; out=$(run_action "$2" "$1" "${@:3}")
+  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "parking is not enabled on this namespace"; then ok "$1 refused on $2"; else bad "$1 refused on $2" "$out"; fi
+}
+for fixture in not-enabled enabled-false no-annotations; do
+  refuse start "$fixture" --param "duration=1h"
+  refuse park  "$fixture" --param "duration=1h"
+  refuse clear "$fixture"
+done
+# Opted out with a window still set: clear must not remove it either.
+refuse clear enabled-false-force-uptime
 
 # --- utc() on fixed epochs, when a Lua is available ---------------------------
 echo "utc()"
