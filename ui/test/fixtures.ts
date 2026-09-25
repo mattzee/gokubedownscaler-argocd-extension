@@ -2,8 +2,8 @@
 // Namespace, its workloads and its pods, at a fixed instant. A fixture is the
 // namespace's annotations plus what is running, not a canned status.
 
-import type {KubeObject, ResourceNode} from '../../src/types/argo';
-import type {StatusInput} from '../../src/core/status';
+import type {Application, KubeObject, ResourceNode} from '../src/types/argo';
+import type {StatusInput} from '../src/core/status';
 
 export const NS = 'demo-parking';
 export const UPTIME = 'Mon-Fri 08:00-20:00 Pacific/Auckland';
@@ -65,5 +65,40 @@ export const fixtures: Record<string, StatusInput> = {
     misconfigured: {now: JUL_NOW, annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW), [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}, workloads: [], pods: []},
     pinned: {now: JUL_NOW, annotations: {...base, [ANN.fu]: 'true'}, workloads: [deploy('web', 2, 2)], pods: []},
     notEnabled: {now: JUL_NOW, annotations: {[ANN.uptime]: UPTIME}, workloads: [], pods: []},
-    untracked: {now: JUL_NOW, tracked: false}
+    untracked: {now: JUL_NOW, tracked: false},
+    parking: {
+        now: JUL_NOW,
+        annotations: base,
+        workloads: [parkedDeploy('web', 2)],
+        pods: [pod('web-1', 'Terminating'), pod('web-2', 'Terminating'), pod('data-0', 'Terminating')]
+    },
+    // No schedule at all: on demand only, so times render in the viewer's zone.
+    noTimezone: {now: JUL_NOW, annotations: {[ANN.enabled]: 'true', [ANN.fu]: onDemandWindow(JUL_NOW)}, workloads: [deploy('web', 1, 1)], pods: []},
+    // Told to be up, the cluster not caught up yet.
+    starting: {
+        now: JUL_NOW,
+        annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},
+        workloads: [deploy('web', 2, 2), sts('data', 2, 0), parkedDeploy('worker', 1)],
+        pods: [pod('web-1', 'Running'), pod('web-2', 'Running'), pod('data-0', 'ContainerCreating')]
+    },
+    startingCapacity: {
+        now: JUL_NOW,
+        annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},
+        workloads: [sts('data', 2, 0)],
+        pods: [pod('data-0', 'Pending', ''), pod('data-1', 'Pending', '')]
+    },
+    settledOnDemand: {
+        now: JUL_NOW,
+        annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},
+        workloads: [deploy('web', 2, 2)],
+        pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]
+    }
+};
+
+// The Application the harness mounts. The Namespace is in status.resources, as
+// it is when declared in Git; that is what shouldDisplay checks.
+export const application: Application = {
+    metadata: {name: 'demo', namespace: 'argocd'},
+    spec: {project: 'default', destination: {namespace: NS}},
+    status: {resources: [{group: '', version: 'v1', kind: 'Namespace', name: NS, status: 'Synced'}]}
 };

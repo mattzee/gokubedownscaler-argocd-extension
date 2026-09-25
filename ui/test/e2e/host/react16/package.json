@@ -1,0 +1,9 @@
+{
+  "name": "parking-harness-react16",
+  "private": true,
+  "description": "React as Argo CD 3.3-3.4 ship it, for the e2e harness host.",
+  "dependencies": {
+    "react": "16.14.0",
+    "react-dom": "16.14.0"
+  }
+}

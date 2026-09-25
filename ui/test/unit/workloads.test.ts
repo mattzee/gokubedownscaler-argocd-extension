@@ -1,7 +1,7 @@
 import {expect, test} from 'vitest';
 import type {KubeObject} from '../../src/types/argo';
 import {podCounts, workloadOf} from '../../src/core/workloads';
-import {ANN, deploy, parkedDeploy, pod, sts} from './fixtures';
+import {ANN, deploy, parkedDeploy, pod, sts} from '../fixtures';
 
 test('workloadOf: a stale original-replicas on a running workload is not parked', () => {
     // Seen in testing: rabbitmq-server and redis at 1/1 still carrying the annotation.

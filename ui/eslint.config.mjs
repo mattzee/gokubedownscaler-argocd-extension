@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-    {ignores: ['dist/', 'node_modules/']},
+    {ignores: ['**/dist/', '**/node_modules/', '**/playwright-report/', '**/test-results/']},
     // Application source: browser globals, typed rules, react-hooks.
     {
         files: ['src/**/*.{ts,tsx}'],
@@ -17,7 +17,7 @@ export default tseslint.config(
             ...reactHooks.configs.recommended.rules
         }
     },
-    // Unit tests: run by Vitest in Node.
+    // Tests: Vitest and Playwright run them in Node.
     {
         files: ['test/**/*.ts'],
         extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -25,9 +25,18 @@ export default tseslint.config(
             globals: globals.node
         }
     },
-    // webpack config: Node CommonJS.
+    // The e2e harness host: browser modules, bundled by webpack.
     {
-        files: ['webpack.config.js'],
+        files: ['test/e2e/host/*.js'],
+        ignores: ['test/e2e/host/webpack.config.js'],
+        extends: [js.configs.recommended],
+        languageOptions: {
+            globals: globals.browser
+        }
+    },
+    // webpack configs: Node CommonJS.
+    {
+        files: ['webpack.config.js', 'test/e2e/host/webpack.config.js'],
         extends: [js.configs.recommended],
         languageOptions: {
             globals: globals.node,
