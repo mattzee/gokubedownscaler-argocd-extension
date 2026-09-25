@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      ARGOCD_VERSION: v3.5.2 # the Lua sandbox the actions run in
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install argocd CLI and Lua
+        run: |
+          curl -sSfL -o /usr/local/bin/argocd \
+            "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-amd64"
+          chmod +x /usr/local/bin/argocd
+          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+
+      - name: Lua actions
+        run: make test-actions
+
+      - name: Generated values are up to date
+        run: |
+          make render
+          git diff --exit-code -- examples/values-parking-actions.yaml ||
+            { echo "::error::run make render and commit examples/values-parking-actions.yaml"; exit 1; }
+
+      - name: UI logic
+        run: |
+          cd test && npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          CI=1 npx playwright test
+
+      - name: Tarball builds
+        run: make dist
