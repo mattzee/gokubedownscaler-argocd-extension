@@ -65,8 +65,11 @@ in order.** It covers:
 - **Commits.**
   - The identity is already set in the repo config
     (`1810733+mattzee@users.noreply.github.com`). Do not change it.
-  - Commit at the end of each plan step, with a conventional message
-    (`feat:`, `fix:`, `test:`, `chore:`, `docs:`).
+  - Commit at the end of each plan step, following the commit skill: a
+    conventional message (`type(scope): subject`, e.g. `feat:`, `fix:`,
+    `test:`, `chore:`, `docs:`).
+  - Propose the commit message and wait for approval before committing.
+  - Never add `Co-Authored-By` or any other AI attribution.
   - Push only when asked.
 - **Never delete a file without asking first.** That includes the old `src/`
   and `test/`. Name the files and wait for a yes.
