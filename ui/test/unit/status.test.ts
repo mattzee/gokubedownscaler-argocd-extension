@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest';
 import {deriveStatus, deriveTransition, type StatusInput} from '../../src/core/status';
-import {ANN, fixtures, HOUR, JAN_NOW, JUL_NOW, MIN, span} from './fixtures';
+import {ANN, fixtures, HOUR, JAN_NOW, JUL_NOW, MIN, span} from '../fixtures';
 
 const status = (cluster: StatusInput) => deriveStatus({application: 'demo', namespace: 'demo-parking', ...cluster});
 

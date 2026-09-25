@@ -39,3 +39,26 @@ export interface ResourceNode {
     name: string;
     info?: {name: string; value?: string}[];
 }
+
+export interface ApplicationTree {
+    nodes?: ResourceNode[];
+}
+
+// One entry of application.status.resources: a resource declared in Git.
+export interface ResourceStatus {
+    group?: string;
+    version?: string;
+    kind: string;
+    name: string;
+    namespace?: string;
+    status?: string;
+}
+
+export interface Application {
+    metadata: {name: string; namespace?: string};
+    spec?: {
+        project?: string;
+        destination?: {namespace?: string; server?: string; name?: string};
+    };
+    status?: {resources?: ResourceStatus[]};
+}

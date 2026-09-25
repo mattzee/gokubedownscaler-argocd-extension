@@ -1,7 +1,7 @@
 import {expect, test} from 'vitest';
 import {parkPlan} from '../../src/core/plan';
 import {deriveStatus, type StatusInput} from '../../src/core/status';
-import {ANN, fixtures, JAN_NOW, JUL_NOW} from './fixtures';
+import {ANN, fixtures, JAN_NOW, JUL_NOW} from '../fixtures';
 
 const T = (s: string) => Date.parse(s);
 const plan = (cluster: StatusInput, now: number) => parkPlan(deriveStatus({application: 'demo', namespace: 'demo-parking', ...cluster}), now);

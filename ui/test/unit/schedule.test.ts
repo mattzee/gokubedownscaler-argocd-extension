@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest';
 import {isUp, nextScheduledDown, nextScheduledWake, nextUptimeStart, parseUptime} from '../../src/core/schedule';
-import {JUL_NOW} from './fixtures';
+import {JUL_NOW} from '../fixtures';
 
 const T = (s: string) => Date.parse(s);
 

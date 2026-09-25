@@ -1,6 +1,6 @@
 import {expect, test} from 'vitest';
 import {endOfDay} from '../../src/core/time';
-import {JUL_NOW} from './fixtures';
+import {JUL_NOW} from '../fixtures';
 
 const T = (s: string) => Date.parse(s);
 
