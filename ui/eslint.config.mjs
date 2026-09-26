@@ -45,7 +45,7 @@ export default tseslint.config(
     },
     // ESM config files: Node globals, module syntax (the default).
     {
-        files: ['eslint.config.mjs', 'vitest.config.mjs'],
+        files: ['eslint.config.mjs', 'vitest.config.mjs', 'scripts/*.mjs'],
         extends: [js.configs.recommended],
         languageOptions: {
             globals: globals.node

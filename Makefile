@@ -55,10 +55,5 @@ dist-check:
 	@size=$$(wc -c < $(BUNDLE) | tr -d ' '); \
 	  [ "$$size" -lt $(MAX_BUNDLE_BYTES) ] || { echo "dist-check: bundle is $$size bytes, over $(MAX_BUNDLE_BYTES)"; exit 1; }
 	@! grep -q 'jsx-runtime' $(BUNDLE) || { echo "dist-check: the bundle references jsx-runtime"; exit 1; }
-	@cd ui && npx webpack --mode production --json 2>/dev/null | node -e ' \
-	  let s = ""; process.stdin.on("data", d => (s += d)).on("end", () => { \
-	    const names = JSON.parse(s).modules.map(m => m.name); \
-	    if (!names.some(n => n === "external \"React\"")) { console.error("dist-check: React is not a webpack external"); process.exit(1); } \
-	    if (names.some(n => /node_modules\/react(-dom)?\//.test(n))) { console.error("dist-check: React or ReactDOM is bundled"); process.exit(1); } \
-	  });'
+	@cd ui && npx webpack --mode production --json 2>/dev/null | node scripts/check-externals.mjs
 	@echo "dist-check: one entry, checksum ok, $$(wc -c < $(BUNDLE) | tr -d ' ') bytes, no jsx-runtime, React external"
