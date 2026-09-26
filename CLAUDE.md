@@ -92,16 +92,24 @@ make render          # regenerate examples/values-parking-actions.yaml
 make dist VERSION=v0.2.0-rc.1   # dist/extension.tar + dist/extension_checksums.txt
 ```
 
-Target state, added by the plan:
+The TypeScript build in `ui/`, from a clean checkout:
 
 ```bash
 cd ui && npm ci
 npm run build        # webpack → ui/dist/resources/extension-parking.js/extensions-parking.js
 npm run lint         # eslint + prettier --check
 npm run typecheck    # tsc --noEmit
-npm test             # vitest (core rules, client, store)
-npm run test:e2e     # playwright, React 16 and React 19 harness projects
+npm test             # vitest (core rules, API, components' view model)
 
+# e2e, one-time setup: the React 16 and 19 harness hosts, and the browser
+npm run e2e:setup
+npx playwright install chromium
+npm run test:e2e     # builds the bundle and hosts; playwright on React 16 and 19
+```
+
+Target state, added by the plan:
+
+```bash
 make -C rig up DOWNSCALER=upstream|fork ARGOCD=3.5|3.4 EXT=local|release
 make -C rig smoke    # live API test through Argo CD
 ```
