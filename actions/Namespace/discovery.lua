@@ -18,7 +18,8 @@ actions["park"] = {
   ["displayName"] = "Park now",
   ["iconClass"] = "fa fa-fw fa-moon",
   ["disabled"] = not enabled,
-  -- duration preset, or until: whole Unix seconds (the UI sends the next wake)
+  -- duration preset, "open" (until someone starts it), or until: whole Unix
+  -- seconds (the UI sends the next wake)
   ["params"] = { { ["name"] = "duration" }, { ["name"] = "until" } },
 }
 actions["clear"] = {

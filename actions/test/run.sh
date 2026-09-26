@@ -14,6 +14,8 @@
 #                key removed in the same patch, presets only
 #   until      - an explicit end in whole Unix seconds, bounded (26h start, 14d park)
 #   clear      - both force keys removed, pinned "true" included
+#   open       - park duration=open writes force-downtime "true" (an open-ended
+#                park); start rejects it
 #   opt-in     - every action refuses a namespace without environment-parking/enabled: "true"
 #   utc()      - fixed-epoch formatting, run when a lua interpreter is present
 #                (brew install lua); the run-action cases only see "now"
@@ -124,6 +126,22 @@ reject start enabled-clean "whole Unix seconds"    --param "until=tomorrow"
 reject start enabled-clean "whole Unix seconds"    --param "until=$now.5"
 reject start enabled-clean "not both"              --param "duration=2h" --param "until=$((now + 3600))"
 
+# --- open-ended park: parked until someone starts it ----------------------------
+echo "open-ended park"
+# Park with duration=open writes exactly one thing: force-downtime "true", and
+# removes force-uptime in the same patch. Start stays bounded: an open-ended
+# start would be force-uptime "true", which pins the namespace up.
+open_set() { echo "$1" | grep -q -E '^>  *downscaler/force-downtime: "?true"?$'; }
+changes() { echo "$1" | grep -c -E '^[<>] ' || true; }
+out=$(run_action enabled-clean park --param "duration=open")
+open_set "$out" && [ "$(changes "$out")" = 1 ] && ok "park open writes exactly force-downtime \"true\"" || bad "park open writes exactly force-downtime \"true\"" "$out"
+out=$(run_action enabled-force-uptime park --param "duration=open")
+open_set "$out" && removed "$out" force-uptime && [ "$(changes "$out")" = 2 ] && ok "park open on demand removes force-uptime and changes nothing else" || bad "park open removes force-uptime, nothing else" "$out"
+out=$(run_action enabled-force-downtime park --param "duration=open")
+open_set "$out" && ok "park open replaces a park window" || bad "park open replaces a park window" "$out"
+reject park  enabled-clean "not both" --param "duration=open" --param "until=$(( $(date -u +%s) + 3600 ))"
+reject start enabled-clean "duration must be one of 1h, 2h, 4h, 8h" --param "duration=open"
+
 # --- clear -------------------------------------------------------------------
 echo "clear"
 out=$(run_action enabled-force-uptime clear);   removed "$out" force-uptime   && ok "clear removes force-uptime"   || bad "clear removes force-uptime" "$out"
@@ -138,7 +156,8 @@ out=$(run_action enabled-force-uptime clear);   echo "$out" | grep -q 'downscale
 echo "opt-in"
 refuse() { # action, fixture, params...
   local out; out=$(run_action "$2" "$1" "${@:3}")
-  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "parking is not enabled on this namespace"; then ok "$1 refused on $2"; else bad "$1 refused on $2" "$out"; fi
+  local label="$1 refused on $2${3:+ (${*:3})}"
+  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "parking is not enabled on this namespace"; then ok "$label"; else bad "$label" "$out"; fi
 }
 for fixture in not-enabled enabled-false no-annotations; do
   refuse start "$fixture" --param "duration=1h"
@@ -147,6 +166,10 @@ for fixture in not-enabled enabled-false no-annotations; do
 done
 # Opted out with a window still set: clear must not remove it either.
 refuse clear enabled-false-force-uptime
+for fixture in not-enabled enabled-false no-annotations; do
+  refuse park  "$fixture" --param "duration=open"
+  refuse start "$fixture" --param "duration=open"
+done
 
 # --- utc() on fixed epochs, when a Lua is available ---------------------------
 echo "utc()"
