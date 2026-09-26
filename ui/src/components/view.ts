@@ -1,3 +1,5 @@
+import {parkPlan} from '../core/plan';
+import {PARK_DURATIONS, UNTIL_WAKE} from './durations';
 import type {ParkingStatus} from '../core/status';
 import {schedDay, schedTime} from './format';
 
@@ -23,6 +25,13 @@ export interface PhaseView {
     actionBg: string;
     actionColor: string;
     primary: Primary;
+    // How park can end: until the schedule wakes it (when it will), a preset,
+    // or indefinitely. Empty where the phase offers no park choice.
+    parkOptions: string[];
+    parkDefault: string;
+    parkNote: string;
+    // A park or on-demand window is set: offer to clear it and follow the schedule.
+    showScheduleLink: boolean;
 }
 
 // view() also accepts a partial status, and a state or transition it does not
@@ -51,7 +60,7 @@ export function phaseOf(state: string | undefined): Phase {
 // The phase for a status, and its colour, glyph and copy, filled in from the
 // status fields. The in-between phases (parking, starting, starting-capacity)
 // come from status.transition.
-export function view(status: ViewInput): PhaseView {
+export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     let phase = phaseOf(status.state);
     // The annotations say what the namespace should be doing; status.transition
     // says whether the cluster has caught up. Argo tree health cannot answer
@@ -84,20 +93,36 @@ export function view(status: ViewInput): PhaseView {
         actionLabel: '',
         actionBg: '#00A2B3',
         actionColor: '#F8FBFB',
-        primary: 'start'
+        primary: 'start',
+        parkOptions: [],
+        parkDefault: '',
+        parkNote: '',
+        showScheduleLink: false
     };
+    const wakeAhead = parkPlan(status, now).kind === 'until';
+    const parkOptions = wakeAhead ? [UNTIL_WAKE, ...PARK_DURATIONS] : PARK_DURATIONS;
+    const parkDefault = wakeAhead ? UNTIL_WAKE : '2h';
 
     if (phase === 'scheduled') {
         return Object.assign(base, {
             color: '#18BE94',
             icon: 'fa-calendar-check',
             label: 'Running',
-            sub: comesDown ? `On schedule · parks at ${comesDown}` : 'On schedule',
-            detail: comesDown ? `Running on its recurring schedule. It parks itself at ${comesDown} when the window closes.` : 'Running on its recurring schedule.',
-            nextTransition: comesDown ? `${comesDown}, parks` : '—',
-            actionLabel: 'PARK NOW',
+            sub: comesDown ? `On schedule · parks at ${comesDown}` : 'On schedule, up around the clock',
+            detail: comesDown
+                ? `Running on its recurring schedule. It parks itself at ${comesDown} when the window closes.`
+                : 'Running on its schedule, which keeps it up around the clock.',
+            nextTransition: comesDown ? `${comesDown}, parks` : 'None: up around the clock',
+            actionLabel: 'PARK',
             actionBg: '#6D7F8B',
-            primary: 'park'
+            primary: 'park',
+            parkOptions,
+            parkDefault,
+            parkNote: wakeAhead
+                ? 'Park until the schedule next wakes it, for a set time, or indefinitely.'
+                : comesDown
+                  ? 'The schedule wakes it in under 2 minutes, so choose how long to park it for.'
+                  : 'Its schedule never parks it, so choose how long to park it for.'
         });
     }
     if (phase === 'ondemand') {
@@ -112,9 +137,12 @@ export function view(status: ViewInput): PhaseView {
             startTitle: 'EXTEND TO',
             startNote: 'Extending recomputes the end time from now, not from the current end.',
             showParkLink: true,
+            showScheduleLink: true,
             actionLabel: 'EXTEND',
             actionBg: '#00A2B3',
-            primary: 'start'
+            primary: 'start',
+            // "Park it instead": until the schedule wakes it, or for the chosen preset.
+            parkDefault: wakeAhead ? UNTIL_WAKE : ''
         });
     }
     if (phase === 'misconfigured' || phase === 'pinned') {
@@ -159,14 +187,21 @@ export function view(status: ViewInput): PhaseView {
         });
     }
     if (phase === 'parking') {
-        // The park is written and the workloads are at zero, but pods are still
-        // terminating: the tree, not the annotation, says when they are gone.
+        // The park is written but the cluster has not caught up. First the
+        // downscaler has to scan and scale the workloads to zero; then their pods
+        // terminate. The tree, not the annotation, says which.
+        const waiting = (status.workloads || []).filter(w => w.desired > 0).length;
+        const pods = status.runningPods || 0;
         return Object.assign(base, {
             color: '#0DADEA',
             icon: 'fa-circle-notch parking-spin',
             label: 'Parking',
-            sub: `Scaling to zero — ${status.runningPods} pod${status.runningPods === 1 ? '' : 's'} still terminating.`,
-            detail: 'The park window is written and the downscaler has scaled the workloads to zero; their pods are still terminating. This becomes Parked once the last pod is gone.',
+            sub: waiting
+                ? `Waiting for the downscaler to scale ${waiting} workload${waiting === 1 ? '' : 's'} to zero.`
+                : `Scaling to zero — ${pods} pod${pods === 1 ? '' : 's'} still terminating.`,
+            detail: waiting
+                ? 'The park window is written. The downscaler scales the workloads to zero on its next scan, then their pods terminate. This becomes Parked once the last pod is gone.'
+                : 'The park window is written and the downscaler has scaled the workloads to zero; their pods are still terminating. This becomes Parked once the last pod is gone.',
             nextTransition: wake ? `${wake}, wakes` : '—',
             showStart: false,
             actionLabel: '',
@@ -191,14 +226,18 @@ export function view(status: ViewInput): PhaseView {
         color: '#766F94',
         icon: 'fa-moon',
         label: 'Parked',
-        sub: wake ? `Wakes ${wake}.` : 'Parked. On-demand start only.',
-        detail: wake
-            ? `Parked. Workloads are at zero replicas. It wakes on its own at ${wake}.`
-            : 'Parked. Workloads are at zero replicas. It has no scheduled wake; start it on demand.',
-        nextTransition: wake ? `${wake}, wakes` : '—',
+        sub: status.openEnded ? 'Parked indefinitely.' : wake ? `Wakes ${wake}.` : 'Parked. On-demand start only.',
+        detail: status.openEnded
+            ? 'Parked. Workloads are at zero replicas. It stays parked until someone starts it or sends it back to the schedule.'
+            : wake
+              ? `Parked. Workloads are at zero replicas. It wakes on its own at ${wake}.`
+              : 'Parked. Workloads are at zero replicas. It has no scheduled wake; start it on demand.',
+        nextTransition: status.openEnded ? 'None: parked indefinitely' : wake ? `${wake}, wakes` : '—',
         showStart: true,
         startTitle: 'START IT NOW FOR',
         startNote: 'Ready in about three minutes from cold. It parks itself again when the window ends.',
+        // Parked by a park window rather than by the schedule.
+        showScheduleLink: !!status.forceDowntime,
         actionLabel: 'START',
         actionBg: '#00A2B3',
         primary: 'start'

@@ -76,7 +76,7 @@ export async function fakeArgo(page: Page, cluster: StatusInput, opts?: FakeOpti
                 }
                 if (body.action === 'park') {
                     delete a[FU];
-                    a[FD] = windowFor(params, state.now);
+                    a[FD] = params.duration === 'open' ? 'true' : windowFor(params, state.now);
                 }
                 if (body.action === 'clear') {
                     delete a[FU];

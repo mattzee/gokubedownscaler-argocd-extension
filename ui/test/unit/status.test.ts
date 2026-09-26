@@ -56,9 +56,14 @@ describe('deriveStatus', () => {
         expect(s).toMatchObject({state: 'parked', nextWake: '2026-07-15T11:00:00Z'});
     });
 
-    test('force values an operator pins', () => {
+    test('force-uptime "true" pins it up', () => {
         expect(status(fixtures.pinned)).toMatchObject({state: 'pinned', onDemand: true});
-        expect(status({now: JUL_NOW, annotations: {...fixtures.parked.annotations, [ANN.fd]: 'true'}})).toMatchObject({state: 'pinned'});
+    });
+
+    test('force-downtime "true" is an open-ended park: parked until someone starts it, no scheduled wake', () => {
+        const s = status({now: JUL_NOW, annotations: {...fixtures.parked.annotations, [ANN.fd]: 'true'}});
+        expect(s).toMatchObject({state: 'parked', openEnded: true, nextWake: ''});
+        expect(s.warnings).toEqual([]);
     });
 
     test('not enabled, and a Namespace Argo does not track', () => {

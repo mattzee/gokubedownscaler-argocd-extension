@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type {ArgoError} from '../api/client';
 import {getStatus} from '../api/status';
 import type {ParkingStatus} from '../core/status';
 import type {Application} from '../types/argo';
@@ -54,6 +55,11 @@ export function useParking(application: Application) {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- appKey is the identity; the app is read through appRef
     }, [appKey]);
 
+    // act() refreshes after a timeout; it reads refresh through a ref to keep its identity stable.
+    const refreshRef = React.useRef(refresh);
+    // eslint-disable-next-line react-hooks/refs -- kept in step with each render on purpose
+    refreshRef.current = refresh;
+
     React.useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the first read starts with the mount, then the poll takes over
         refresh();
@@ -86,10 +92,8 @@ export function useParking(application: Application) {
                 const warn = (text: string) => setNotice({kind: 'warn', text, atState: after.state});
                 if (fu === fuBefore && fd === fdBefore) {
                     // Nothing changed: explain why rather than silently "succeeding".
-                    if (label === 'park' && after.state !== 'parked') {
-                        warn(
-                            'Nothing to park. The schedule keeps this environment up around the clock, so there is no window to close. Narrow the Git schedule to give it a park time.'
-                        );
+                    if (label === 'park') {
+                        warn('Nothing changed. The park window was not written; check the events on the Namespace in Argo CD.');
                     } else if (label === 'clear') {
                         warn('Nothing changed. Both force keys are still set, so the clear did not take. Check the events on the Namespace in Argo CD; it is still misconfigured.');
                     } else {
@@ -98,13 +102,25 @@ export function useParking(application: Application) {
                 } else if (fu !== fuBefore && fu) {
                     ok('On-demand window written. The downscaler wakes the tier on its next scan — nothing has scaled yet.');
                 } else if (fd !== fdBefore && fd) {
-                    ok('Park window written. The downscaler parks the tier on its next scan — pods are still terminating.');
+                    // "true" is an open-ended park, not a window.
+                    ok(
+                        fd.toLowerCase() === 'true'
+                            ? 'Parked indefinitely. The downscaler parks the tier on its next scan — nothing has scaled yet.'
+                            : 'Park window written. The downscaler parks the tier on its next scan — nothing has scaled yet.'
+                    );
                 } else {
                     // Force keys were dropped: the schedule alone now decides.
                     ok('Force annotations cleared; the schedule now decides.');
                 }
             })
-            .catch((err: Error) => {
+            .catch((err: ArgoError) => {
+                if (err.timeout) {
+                    // The request may have reached Argo CD before the answer was
+                    // lost, so the action may have run. Say so, and read the state.
+                    setNotice({kind: 'warn', text: `${err.message} The action may still have been applied; the panel refreshes on its own.`});
+                    refreshRef.current();
+                    return;
+                }
                 setError(err.message);
                 setNotice({kind: 'err', text: err.message});
             })

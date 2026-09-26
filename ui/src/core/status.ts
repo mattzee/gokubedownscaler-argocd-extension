@@ -25,6 +25,8 @@ export interface ParkingStatus {
     onDemand: boolean;
     comesDownAt: string;
     nextWake: string;
+    // Parked by force-downtime "true": until someone starts it or sends it back to the schedule.
+    openEnded: boolean;
     runningPods: number;
     pendingPods: number;
     unschedulablePods: number;
@@ -76,6 +78,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         onDemand: false,
         comesDownAt: '',
         nextWake: '',
+        openEnded: false,
         runningPods: 0,
         pendingPods: 0,
         unschedulablePods: 0,
@@ -115,6 +118,10 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         if (fd.absolute) {
             st.state = 'parked';
             st.nextWake = iso(fd.to);
+        } else if (fd.pinned && !fd.relative) {
+            // "true" or "always": an open-ended park.
+            st.state = 'parked';
+            st.openEnded = true;
         } else {
             st.state = 'pinned';
             st.warnings.push(`force-downtime is set to "${fd.raw}", so it stays parked until someone clears it.`);
@@ -148,7 +155,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
     } else {
         st.state = 'parked';
     }
-    if (st.state === 'parked' && !st.nextWake) {
+    if (st.state === 'parked' && !st.nextWake && !st.openEnded) {
         const next = nextUptimeStart(ws, now + MIN);
         if (next != null) st.nextWake = iso(next);
     }
