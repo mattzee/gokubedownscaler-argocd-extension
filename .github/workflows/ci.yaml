@@ -15,11 +15,15 @@ jobs:
     env:
       ARGOCD_VERSION: v3.5.2 # the Lua sandbox the actions run in
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 22
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            test/package-lock.json
 
       - name: Install argocd CLI and Lua
         run: |
@@ -31,17 +35,50 @@ jobs:
       - name: Lua actions
         run: make test-actions
 
+      - name: utc() on fixed epochs
+        run: lua5.1 actions/test/utc_test.lua
+
       - name: Generated values are up to date
         run: |
           make render
           git diff --exit-code -- examples/values-parking-actions.yaml ||
             { echo "::error::run make render and commit examples/values-parking-actions.yaml"; exit 1; }
 
-      - name: UI logic
-        run: |
-          cd test && npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
-          CI=1 npx playwright test
+      - name: ui — install
+        working-directory: ui
+        run: npm ci --no-audit --no-fund
 
-      - name: Tarball builds
-        run: make dist
+      - name: ui — lint
+        working-directory: ui
+        run: npm run lint
+
+      - name: ui — typecheck
+        working-directory: ui
+        run: npm run typecheck
+
+      - name: ui — unit tests
+        working-directory: ui
+        run: npm test
+
+      - name: ui — e2e on React 16 and 19
+        working-directory: ui
+        env:
+          CI: "1"
+        run: |
+          npm run e2e:setup
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
+      - name: Tarball and bundle
+        run: |
+          make dist VERSION=ci
+          make dist-check
+
+      # The old hand-written extension, until src/ and test/ are removed.
+      - name: Old UI logic
+        working-directory: test
+        env:
+          CI: "1"
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright test

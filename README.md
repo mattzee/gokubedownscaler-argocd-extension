@@ -106,7 +106,8 @@ make dist VERSION=v0.1.0
 
 Push a tag: `v0.1.0` for a release, `v0.1.0-rc.1` for a pre-release. The
 release workflow runs the same checks as CI, builds `extension.tar` (the
-extension's `.js` under `resources/`, stamped with the version) and
+`ui/` bundle as its only entry, `resources/extension-parking.js/extensions-parking.js`,
+stamped with the version) and
 `extension_checksums.txt`, and attaches both to the GitHub release.
 
 ## License
