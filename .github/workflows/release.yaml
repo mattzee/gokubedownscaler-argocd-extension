@@ -32,11 +32,22 @@ jobs:
       - name: Build
         run: make dist VERSION="$GITHUB_REF_NAME"
 
+      # The notes are the tag's section of CHANGELOG.md; a release candidate
+      # uses the section of the version it leads to (v0.2.0-rc.1: v0.2.0).
+      - name: Release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG%%-*}"
+          awk -v heading="## $version" '$0 == heading { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md ||
+            { echo "::error::CHANGELOG.md has no section '## $version'"; exit 1; }
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          flags=(--title "$TAG" --generate-notes --verify-tag)
+          flags=(--title "$TAG" --notes-file release-notes.md --verify-tag)
           [[ "$TAG" == *-* ]] && flags+=(--prerelease)
           gh release create "$TAG" dist/extension.tar dist/extension_checksums.txt "${flags[@]}" --repo "$GITHUB_REPOSITORY"
