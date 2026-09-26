@@ -171,6 +171,48 @@ for fixture in not-enabled enabled-false no-annotations; do
   refuse start "$fixture" --param "duration=open"
 done
 
+# --- health: the parking state on the Application's status line ------------
+# The Namespace's health, which Argo CD rolls up into the Application's. Not
+# rendered yet (Argo CD's health sandbox has no string functions), so these run
+# only once render.sh includes it.
+echo "health"
+if ! grep -q 'resource.customizations.health.Namespace' "$CM"; then
+  echo "  skip health (not rendered yet)"
+else
+hdir=$(mktemp -d)
+trap 'rm -rf "$hdir"' EXIT
+iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+shown() { date -u -r "$1" '+%Y-%m-%d %H:%M UTC' 2>/dev/null || date -u -d "@$1" '+%Y-%m-%d %H:%M UTC'; }
+ns() { # name, then annotation lines "key: value"
+  local f="$hdir/$1.yaml" a; shift
+  { echo "apiVersion: v1"; echo "kind: Namespace"; echo "metadata:"; echo "  name: health-case"
+    if [ $# -gt 0 ]; then echo "  annotations:"; for a in "$@"; do echo "    $a"; done; fi; } > "$f"
+  echo "$f"
+}
+expect_health() { # label, yaml, status, message
+  local out st msg
+  out=$(argocd admin settings resource-overrides health "$2" --argocd-cm-path "$CM" 2>&1 | grep -v '"level":"info"')
+  st=$(echo "$out" | sed -n 's/^STATUS: //p'); msg=$(echo "$out" | sed -n 's/^MESSAGE: //p')
+  if [ "$st" = "$3" ] && [ "$msg" = "$4" ]; then ok "health $1: $st${4:+ ($4)}"; else bad "health $1" "got '$st' '$msg', want '$3' '$4': $out"; fi
+}
+now=$(date -u +%s); in1h=$((now + 3600)); in2h=$((now + 7200))
+EN='environment-parking/enabled: "true"'
+UP='downscaler/uptime: "Mon-Fri 08:00-20:00 Pacific/Auckland"'
+expect_health "not opted in" "$(ns off "$UP")" Healthy ""
+expect_health "opted out with a window" "$(ns optout 'environment-parking/enabled: "false"' "downscaler/force-downtime: \"$(iso $((now - 60))) - $(iso $in1h)\"")" Healthy ""
+expect_health "follows its schedule" "$(ns sched "$EN" "$UP")" Healthy "Follows its schedule: Mon-Fri 08:00-20:00 Pacific/Auckland"
+expect_health "no schedule" "$(ns nosched "$EN")" Healthy "No schedule set"
+expect_health "parked" "$(ns parked "$EN" "$UP" "downscaler/force-downtime: \"$(iso $((now - 60))) - $(iso $in1h)\"")" Suspended "Parked until $(shown $in1h)"
+expect_health "running on demand" "$(ns ondemand "$EN" "$UP" "downscaler/force-uptime: \"$(iso $((now - 60))) - $(iso $in2h)\"")" Healthy "Running on demand until $(shown $in2h)"
+expect_health "misconfigured" "$(ns both "$EN" "$UP" "downscaler/force-uptime: \"$(iso $((now - 60))) - $(iso $in2h)\"" "downscaler/force-downtime: \"$(iso $((now - 60))) - $(iso $in1h)\"")" Degraded "Misconfigured: both force keys are set; nothing will scale"
+expect_health "pinned down" "$(ns pindown "$EN" "$UP" 'downscaler/force-downtime: "true"')" Suspended 'Pinned: force-downtime is set to "true"'
+expect_health "pinned up" "$(ns pinup "$EN" "$UP" 'downscaler/force-uptime: "true"')" Healthy 'Pinned: force-uptime is set to "true"'
+expect_health "expired window" "$(ns expired "$EN" "$UP" "downscaler/force-downtime: \"$(iso $((now - 7200))) - $(iso $((now - 3600)))\"")" Healthy "Follows its schedule: Mon-Fri 08:00-20:00 Pacific/Auckland"
+expect_health "window not started" "$(ns pending "$EN" "$UP" "downscaler/force-downtime: \"$(iso $in1h) - $(iso $in2h)\"")" Healthy "Follows its schedule: Mon-Fri 08:00-20:00 Pacific/Auckland; a park window starts $(shown $in1h)"
+expect_health "unreadable force value" "$(ns other "$EN" "$UP" 'downscaler/force-downtime: "sometime soon"')" Healthy 'force-downtime holds "sometime soon", which this check cannot read'
+expect_health "offset timestamps" "$(ns offset "$EN" "$UP" "downscaler/force-downtime: \"$(iso $((now - 60)) | sed 's/Z$/+00:00/') - $(date -u -r $((in1h + 12 * 3600)) +%Y-%m-%dT%H:%M:%S+12:00 2>/dev/null || date -u -d "@$((in1h + 12 * 3600))" +%Y-%m-%dT%H:%M:%S+12:00)\"")" Suspended "Parked until $(shown $in1h)"
+fi
+
 # --- utc() on fixed epochs, when a Lua is available ---------------------------
 echo "utc()"
 if command -v lua >/dev/null 2>&1 || command -v lua5.1 >/dev/null 2>&1; then
