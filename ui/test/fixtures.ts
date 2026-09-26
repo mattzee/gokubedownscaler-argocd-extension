@@ -87,6 +87,22 @@ export const fixtures: Record<string, StatusInput> = {
         workloads: [sts('data', 2, 0)],
         pods: [pod('data-0', 'Pending', ''), pod('data-1', 'Pending', '')]
     },
+    // Parked by a park window, outside scheduled hours too.
+    parkedWindow: {
+        now: JUL_NOW,
+        annotations: {...base, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)},
+        workloads: [parkedDeploy('web', 2)],
+        pods: []
+    },
+    // Parked indefinitely: until someone starts it.
+    parkedOpen: {now: JUL_NOW, annotations: {...base, [ANN.fd]: 'true'}, workloads: [parkedDeploy('web', 2)], pods: []},
+    // Up around the clock: park has no scheduled wake to park until.
+    alwaysUp: {
+        now: JUL_NOW,
+        annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'Mon-Sun 00:00-24:00 UTC'},
+        workloads: [deploy('web', 2, 2)],
+        pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]
+    },
     settledOnDemand: {
         now: JUL_NOW,
         annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},

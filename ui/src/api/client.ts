@@ -13,7 +13,12 @@ const API = '/api/v1';
 // Marks our calls apart from the Argo UI's own, in server logs and in tests.
 const EXT_HEADER = {'X-Argo-Extension': 'parking'};
 
-export type ArgoError = Error & {status?: number};
+// status: the HTTP status Argo CD answered with. timeout: no answer at all.
+export type ArgoError = Error & {status?: number; timeout?: boolean};
+
+// How long to wait for Argo CD before giving up on a request. Without a limit,
+// a lost response (argocd-server restarting mid-call) would wait forever.
+export const REQUEST_TIMEOUT_MS = 15000;
 
 export interface ResourceRef {
     group?: string;
@@ -34,13 +39,29 @@ const query = (o: Record<string, string | null | undefined>): string =>
         .join('&');
 
 async function argo<T>(url: string, init?: RequestInit): Promise<T | null> {
-    const res = await fetch(
-        url,
-        Object.assign({credentials: 'same-origin'}, init || {}, {
-            headers: Object.assign({'Content-Type': 'application/json'}, EXT_HEADER)
-        })
-    );
-    const text = await res.text();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let res: Response;
+    let text: string;
+    try {
+        res = await fetch(
+            url,
+            Object.assign({credentials: 'same-origin'}, init || {}, {
+                headers: Object.assign({'Content-Type': 'application/json'}, EXT_HEADER),
+                signal: controller.signal
+            })
+        );
+        text = await res.text();
+    } catch (e) {
+        if (controller.signal.aborted) {
+            const err: ArgoError = new Error(`No answer from Argo CD within ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
+            err.timeout = true;
+            throw err;
+        }
+        throw e;
+    } finally {
+        clearTimeout(timer);
+    }
     let body = null;
     try {
         body = text ? JSON.parse(text) : null;

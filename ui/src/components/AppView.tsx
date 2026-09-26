@@ -2,7 +2,8 @@ import * as React from 'react';
 import {doStart} from '../api/status';
 import {useParking} from '../state/useParking';
 import type {AppViewProps} from '../types/extensions';
-import {DUR_CODE, DURATIONS, FONT, interactive, NoticeBanner} from './parts';
+import {DUR_CODE, DURATIONS} from './durations';
+import {FONT, interactive, NoticeBanner} from './parts';
 import {view} from './view';
 
 function Card({children, extra}: {children: React.ReactNode; extra?: React.CSSProperties}) {
@@ -65,7 +66,8 @@ export function AppView({application}: AppViewProps) {
         );
     }
     const p = view(status);
-    const currently = p.phase === 'parked' ? 'Parked by schedule' : p.phase === 'scheduled' ? 'Running on schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
+    const parkedBy = status.openEnded ? 'Parked indefinitely' : status.forceDowntime ? 'Parked by a park window' : 'Parked by schedule';
+    const currently = p.phase === 'parked' ? parkedBy : p.phase === 'scheduled' ? 'Running on schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
 
     const pill = (label: string) => {
         const active = label === chosen;

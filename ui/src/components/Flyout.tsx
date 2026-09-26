@@ -2,7 +2,8 @@ import * as React from 'react';
 import {doClear, doPark, doStart} from '../api/status';
 import {useParking} from '../state/useParking';
 import type {FlyoutProps} from '../types/extensions';
-import {DUR_CODE, DURATIONS, FONT, glyph, interactive, NoticeBanner} from './parts';
+import {DUR_CODE, DURATIONS, INDEFINITELY, UNTIL_WAKE} from './durations';
+import {FONT, glyph, interactive, NoticeBanner} from './parts';
 import {view} from './view';
 
 const sectionTitle: React.CSSProperties = {fontSize: '12.5px', fontWeight: 600, color: '#6D7F8B', letterSpacing: '.03em', marginBottom: '13px'};
@@ -19,7 +20,6 @@ function ScheduleRow({k, v, last}: {k: string; v: string; last?: boolean}) {
                 borderBottom: last ? 'none' : '1px solid #EDF1F3'
             }}>
             <span style={{color: '#8FA4B1'}}>{k}</span>
-            {/* Plain text: there is no source URL to link to. */}
             <span style={{fontWeight: 500}}>{v}</span>
         </div>
     );
@@ -29,28 +29,40 @@ function ScheduleRow({k, v, last}: {k: string; v: string; last?: boolean}) {
 export function Flyout({application}: FlyoutProps) {
     const {status, error, busy, notice, act} = useParking(application);
     const [chosen, setChosen] = React.useState('2h');
+    // How park should end; until chosen, the phase's default.
+    const [parkChoice, setParkChoice] = React.useState<string | null>(null);
 
     if (!status) {
         return <div style={{fontFamily: FONT, padding: '30px', color: '#8FA4B1'}}>{error || 'Loading…'}</div>;
     }
     const p = view(status);
+    const park = parkChoice && p.parkOptions.includes(parkChoice) ? parkChoice : p.parkDefault;
+    const parkLabel = (choice: string) =>
+        (choice === UNTIL_WAKE
+            ? 'PARK UNTIL IT WAKES'
+            : choice === INDEFINITELY
+              ? 'PARK INDEFINITELY'
+              : choice === 'End of day'
+                ? 'PARK UNTIL END OF DAY'
+                : `PARK FOR ${choice}`
+        ).toUpperCase();
 
     const runPrimary = () => {
         if (p.primary === 'start') act((a, s) => doStart(a, s, DUR_CODE[chosen] || '1h'), 'start');
-        else if (p.primary === 'park') act(doPark, 'park');
+        else if (p.primary === 'park') act((a, s) => doPark(a, s, DUR_CODE[park] || 'wake'), 'park');
         // Clearing a misconfigured or pinned namespace removes both force keys.
         else if (p.primary === 'clear') act(doClear, 'clear');
     };
 
-    const presetPill = (label: string) => {
-        const active = label === chosen;
+    const presetPill = (label: string, selected: string, select: (label: string) => void) => {
+        const active = label === selected;
         return (
             <div
                 key={label}
-                {...interactive(() => setChosen(label), {role: 'radio', selected: active})}
+                {...interactive(() => select(label), {role: 'radio', selected: active})}
                 style={{
                     cursor: 'pointer',
-                    flex: label === 'End of day' ? 1.6 : 1,
+                    flex: label.length > 3 ? 1.6 : 1,
                     textAlign: 'center',
                     fontSize: '14px',
                     fontWeight: 500,
@@ -123,8 +135,22 @@ export function Flyout({application}: FlyoutProps) {
                                     cursor: busy ? 'default' : 'pointer',
                                     opacity: busy ? 0.6 : 1
                                 }}
-                                {...interactive(busy ? null : () => act(doPark, 'park'))}>
-                                Park it now instead ›
+                                {...interactive(busy ? null : () => act((a, s) => doPark(a, s, p.parkDefault === UNTIL_WAKE ? 'wake' : DUR_CODE[chosen] || '1h'), 'park'))}>
+                                {p.parkDefault === UNTIL_WAKE ? 'Park it now instead ›' : `Park for ${chosen} instead ›`}
+                            </a>
+                        </div>
+                    )}
+                    {p.showScheduleLink && (
+                        <div style={{marginTop: '11px'}}>
+                            <a
+                                style={{
+                                    fontSize: '13.5px',
+                                    color: '#00A2B3',
+                                    cursor: busy ? 'default' : 'pointer',
+                                    opacity: busy ? 0.6 : 1
+                                }}
+                                {...interactive(busy ? null : () => act(doClear, 'clear'))}>
+                                Back to the schedule ›
                             </a>
                         </div>
                     )}
@@ -166,50 +192,49 @@ export function Flyout({application}: FlyoutProps) {
                 {p.showStart && (
                     <div>
                         <div style={sectionTitle}>{p.startTitle}</div>
-                        <div style={{display: 'flex', gap: '9px'}}>{DURATIONS.map(presetPill)}</div>
+                        <div style={{display: 'flex', gap: '9px'}}>{DURATIONS.map(d => presetPill(d, chosen, setChosen))}</div>
                         <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.startNote}</div>
+                    </div>
+                )}
+                {/* how park should end */}
+                {p.parkOptions.length > 0 && (
+                    <div>
+                        <div style={sectionTitle}>PARK</div>
+                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '9px'}}>{p.parkOptions.map(o => presetPill(o, park, setParkChoice))}</div>
+                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.parkNote}</div>
+                    </div>
+                )}
+                {/* the action, right under its choices (a footer pinned to the bottom
+                    of Argo CD's panel can end up off-screen) */}
+                {p.actionLabel && (
+                    <div style={{display: 'flex', justifyContent: 'flex-end'}}>
+                        <div
+                            {...interactive(busy ? null : runPrimary)}
+                            style={{
+                                cursor: busy ? 'default' : 'pointer',
+                                opacity: busy ? 0.6 : 1,
+                                fontSize: '13px',
+                                fontWeight: 600,
+                                letterSpacing: '.03em',
+                                padding: '9px 19px',
+                                borderRadius: '18px',
+                                color: p.actionColor,
+                                background: p.actionBg
+                            }}>
+                            {p.primary === 'start' && (p.phase === 'parked' || p.phase === 'ondemand')
+                                ? `${p.actionLabel} ${p.phase === 'parked' ? 'FOR ' : 'TO '}${chosen}`.toUpperCase()
+                                : p.primary === 'park'
+                                  ? parkLabel(park)
+                                  : p.actionLabel}
+                        </div>
                     </div>
                 )}
                 {/* schedule */}
                 <div style={{borderTop: '1px solid #E7ECEF', paddingTop: '23px'}}>
                     <div style={sectionTitle}>SCHEDULE</div>
                     <ScheduleRow k='Uptime' v={status.uptime || 'on demand only'} />
-                    <ScheduleRow k='Next transition' v={p.nextTransition || '—'} />
-                    <ScheduleRow k='Source' v='defined in Git' last />
+                    <ScheduleRow k='Next transition' v={p.nextTransition || '—'} last />
                 </div>
-            </div>
-            {/* footer */}
-            <div
-                style={{
-                    height: '70px',
-                    flexShrink: 0,
-                    borderTop: '1px solid #E7ECEF',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'flex-end',
-                    gap: '11px',
-                    padding: '0 30px',
-                    background: '#fff'
-                }}>
-                {p.actionLabel && (
-                    <div
-                        {...interactive(busy ? null : runPrimary)}
-                        style={{
-                            cursor: busy ? 'default' : 'pointer',
-                            opacity: busy ? 0.6 : 1,
-                            fontSize: '13px',
-                            fontWeight: 600,
-                            letterSpacing: '.03em',
-                            padding: '9px 19px',
-                            borderRadius: '18px',
-                            color: p.actionColor,
-                            background: p.actionBg
-                        }}>
-                        {p.primary === 'start' && (p.phase === 'parked' || p.phase === 'ondemand')
-                            ? `${p.actionLabel} ${p.phase === 'parked' ? 'FOR ' : 'TO '}${chosen}`.toUpperCase()
-                            : p.actionLabel}
-                    </div>
-                )}
             </div>
         </div>
     );

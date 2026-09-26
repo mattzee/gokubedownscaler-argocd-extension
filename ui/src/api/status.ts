@@ -37,16 +37,31 @@ export async function getStatus(app: Application): Promise<ParkingStatus> {
     });
 }
 
-// Start for a preset. End of day goes as an explicit end in the schedule's
+// A window for a preset. End of day goes as an explicit end in the schedule's
 // zone, because the Lua sandbox has no timezone data to work it out.
-export function doStart(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string): Promise<ParkingStatus> {
-    const params: ActionParams = code === 'eod' ? {until: Math.floor(endOfDay(Date.now(), (status && status.timezone) || viewerZone()) / 1000)} : {duration: code || '1h'};
-    return runAction(app, 'start', params).then(() => getStatus(app));
+function presetParams(status: Partial<ParkingStatus> | null | undefined, code: string): ActionParams {
+    return code === 'eod' ? {until: Math.floor(endOfDay(Date.now(), (status && status.timezone) || viewerZone()) / 1000)} : {duration: code || '1h'};
 }
 
-export function doPark(app: Application, status: Partial<ParkingStatus> | null | undefined): Promise<ParkingStatus> {
-    const plan = parkPlan(status || {}, Date.now());
-    return runAction(app, plan.action, plan.action === 'park' ? plan.params : undefined).then(() => getStatus(app));
+export function doStart(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string): Promise<ParkingStatus> {
+    return runAction(app, 'start', presetParams(status, code)).then(() => getStatus(app));
+}
+
+// Park until the schedule next wakes the namespace ("wake"), for a preset, or
+// until someone starts it ("open"). With no wake ahead, "wake" falls back to
+// the preset given, else 1h: park writes an unbounded window only when "open"
+// was chosen.
+export function doPark(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string, fallback?: string): Promise<ParkingStatus> {
+    let params: ActionParams;
+    if (code === 'open') {
+        params = {duration: 'open'};
+    } else if (code === 'wake') {
+        const plan = parkPlan(status || {}, Date.now());
+        params = plan.kind === 'until' ? {until: plan.until} : presetParams(status, fallback || '1h');
+    } else {
+        params = presetParams(status, code);
+    }
+    return runAction(app, 'park', params).then(() => getStatus(app));
 }
 
 export const doClear = (app: Application): Promise<ParkingStatus> => runAction(app, 'clear').then(() => getStatus(app));

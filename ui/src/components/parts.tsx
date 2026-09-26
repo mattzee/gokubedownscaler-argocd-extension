@@ -6,9 +6,6 @@ import type {Notice} from '../state/useParking';
 // argocd-server's CSP. The status-panel item inherits Argo's font instead.
 export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-export const DURATIONS = ['1h', '2h', '4h', 'End of day'];
-export const DUR_CODE: Record<string, string> = {'1h': '1h', '2h': '2h', '4h': '4h', 'End of day': 'eod'};
-
 type InteractiveProps = Pick<React.HTMLAttributes<HTMLElement>, 'onClick' | 'role' | 'tabIndex' | 'onKeyDown' | 'aria-checked' | 'aria-pressed' | 'aria-disabled'>;
 
 // Accessibility props for a div or span acting as a control: a role, keyboard
