@@ -36,7 +36,8 @@ jobs:
         run: make test-actions
 
       - name: utc() on fixed epochs
-        run: lua5.1 actions/test/utc_test.lua
+        working-directory: actions/test # it reads ../Namespace/_window.lua
+        run: lua5.1 utc_test.lua
 
       - name: Generated values are up to date
         run: |
