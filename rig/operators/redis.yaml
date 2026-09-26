@@ -1,0 +1,5 @@
+# Redis operator (chart ot-helm/redis-operator 0.25.0) for the RedisReplication
+# and RedisSentinel in the fork demo. Chart defaults, made explicit: an empty
+# watchNamespace means every namespace.
+redisOperator:
+  watchNamespace: ""

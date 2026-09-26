@@ -1,0 +1,32 @@
+# Lightweight workloads: the pause image starts in a second and uses no CPU,
+# so parking and starting converge within one downscaler scan.
+{{- range $w := list (dict "kind" "Deployment" "name" "web" "replicas" 2) (dict "kind" "Deployment" "name" "worker" "replicas" 1) (dict "kind" "StatefulSet" "name" "data" "replicas" 2) }}
+---
+apiVersion: apps/v1
+kind: {{ $w.kind }}
+metadata:
+  name: {{ $w.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ $w.name }}
+spec:
+  replicas: {{ $w.replicas }}
+  {{- if eq $w.kind "StatefulSet" }}
+  serviceName: {{ $w.name }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $w.name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $w.name }}
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: {{ $w.name }}
+          image: {{ $.Values.image }}
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 16Mi }
+{{- end }}

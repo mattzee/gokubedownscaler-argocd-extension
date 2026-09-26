@@ -1,0 +1,6 @@
+# Stock GoKubeDownscaler from its public chart and image
+# (ghcr.io/caas-team). It scales Deployments and StatefulSets; it has no
+# data-tier scalers.
+includedResources:
+  - deployments
+  - statefulsets

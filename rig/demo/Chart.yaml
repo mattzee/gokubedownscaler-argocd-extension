@@ -1,0 +1,7 @@
+apiVersion: v2
+name: parking-demo
+description: A small environment for the parking rig. One Namespace with the parking annotations, pause-image workloads, and optionally the data-tier kinds the GoKubeDownscaler fork scales.
+type: application
+# The Makefile packages it as 0.1.0-g<content hash>, so every change is a new
+# version Argo CD fetches.
+version: 0.1.0

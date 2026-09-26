@@ -1,0 +1,10 @@
+# Added with DATATIER=1: the data-tier kinds only the fork scales.
+includedResources:
+  - deployments
+  - statefulsets
+  - cnpgclusters
+  - rabbitmqclusters
+  - elasticsearches
+  - mongodbcommunities
+  - redisreplications
+  - redissentinels

@@ -1,0 +1,18 @@
+# The project the demo Applications live in. examples/values-rbac.yaml grants
+# the parking role on dev/*, so the demos exercise that example unchanged.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dev
+  namespace: argocd
+spec:
+  description: Environment-parking demo environments
+  sourceRepos:
+    - host.docker.internal:5000/charts
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: parking-demo-*
+  # The demo chart declares its Namespace, so the actions have a node to run on.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
