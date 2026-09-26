@@ -330,7 +330,8 @@ misconfigured. Inside scheduled hours nothing then parks.
 
 - *Fix:* Park always writes `park` with `until` set to the next time the
   schedule brings it up after its next down. With no wake ahead, offer the
-  duration presets. Never write an unbounded window, and never clear.
+  duration presets. Never write an unbounded window unless the user chooses
+  Indefinitely (B26), and never clear.
 - *Tests:*
   - on demand inside scheduled hours;
   - an expired `force-uptime`;
@@ -415,6 +416,43 @@ change hands it back to the schedule. Today the extension assumes the fork.
   - Park and Start still replace the window as today.
 - *Tests:* Vitest for both settings. The rig smoke test also runs on both
   downscalers.
+
+**B26 · Park indefinitely (feature).** Park can hold a namespace down until
+someone starts it or sends it back to the schedule.
+
+- *Fix:*
+  - The park action accepts `duration=open` and writes
+    `downscaler/force-downtime: "true"`, removing `force-uptime` in the same
+    patch. `open` with `until` is refused. Start stays bounded and rejects
+    `open`: an open-ended start would pin the namespace up.
+  - `force-downtime: "true"`, however it was set, reads as **Parked
+    indefinitely**, not Pinned, and offers Start and Back to the schedule.
+  - The success message says "Parked indefinitely", not "Park window written".
+- *Tests:*
+  - Lua: park `open` writes exactly `force-downtime: "true"` and removes
+    `force-uptime`; it replaces a park window; `open` with `until` is refused;
+    start rejects `open`; start and park with `open` are refused on
+    `not-enabled`, `enabled-false` and `no-annotations`.
+  - Vitest: `force-downtime: "true"` is parked, open-ended, with no wake.
+  - Playwright: choosing Indefinitely sends `duration=open`; a namespace parked
+    indefinitely offers Start and Back to the schedule, never Pinned.
+
+**B27 · Park choices (feature).** Park offers how it should end instead of one
+fixed behaviour.
+
+- *Fix:*
+  - With a scheduled wake ahead: **Until it wakes** (the default), 1h, 2h, 4h,
+    End of day, Indefinitely. With none (always up, unreadable, or a wake under
+    2 minutes away): the presets and Indefinitely, with copy that says why.
+  - The button names the choice: PARK UNTIL IT WAKES, PARK FOR 2H, PARK UNTIL
+    END OF DAY, PARK INDEFINITELY.
+  - The action button sits directly under its choices. A footer pinned to the
+    bottom of Argo CD's panel ends up off-screen.
+- *Tests:*
+  - Vitest: the options and default for a schedule with a wake, and for an
+    always-up schedule, with its copy.
+  - Playwright: the park, start and clear buttons are placed above the
+    schedule section; PARK FOR 2H on an always-up schedule parks for 2h.
 
 ### Data and polling (`api/`, `state/`)
 
