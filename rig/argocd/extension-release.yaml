@@ -1,0 +1,15 @@
+# EXT=release: argocd-extension-installer fetches a published release, as a
+# real install does (see examples/values-extension.yaml). The Makefile sets the
+# two URLs from TAG.
+server:
+  extensions:
+    enabled: true
+    extensionList:
+      - name: parking
+        env:
+          - name: EXTENSION_NAME
+            value: parking
+          - name: EXTENSION_URL
+            value: ""
+          - name: EXTENSION_CHECKSUM_URL
+            value: ""

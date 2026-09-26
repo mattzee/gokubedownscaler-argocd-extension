@@ -1,0 +1,18 @@
+# The Namespace is declared here, not created by CreateNamespace: Argo CD only
+# runs a resource action on a node of the Application's tree. Prune=false and
+# Delete=false keep it (and everything in it) when the Application goes.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  {{- with .Values.downscaler }}
+  labels:
+    # Which of the rig's downscalers watches this namespace.
+    parking-rig/downscaler: {{ . | quote }}
+  {{- end }}
+  annotations:
+    {{- if .Values.enabled }}
+    environment-parking/enabled: "true"
+    {{- end }}
+    downscaler/uptime: {{ .Values.uptime | quote }}
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

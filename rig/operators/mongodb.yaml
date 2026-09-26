@@ -1,0 +1,13 @@
+# MongoDB Community Operator (chart community-operator). One operator watches
+# every namespace, so it reconciles the MongoDBCommunity in the fork demo.
+operator:
+  watchNamespace: "*"
+
+# mongod 8.0 aborts on Docker Desktop's kernel (6.19 and newer). Enabling rseq
+# (GLIBC_TUNABLES in the demo's MongoDBCommunity) clears it, but only on the
+# official mongo image; the operator's default community-server image ignores
+# it. Same MongoDB version.
+mongodb:
+  name: mongo
+  repo: docker.io/library
+  imageType: ""

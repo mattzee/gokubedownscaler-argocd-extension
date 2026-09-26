@@ -1,0 +1,20 @@
+# The project for what the demos run on: the data-tier operators and the two
+# downscalers. Argo CD installs them from their Helm charts, so their state
+# shows in the UI next to the demos. Kept apart from dev, where the parking
+# actions are granted.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Operators and downscalers for the parking demos
+  sourceRepos:
+    - "*"
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  # Operator charts install CRDs, ClusterRoles and webhooks.
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

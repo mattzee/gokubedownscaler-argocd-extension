@@ -1,2 +1,5 @@
 local.mk
+.env
+.build/
+# Written by the old rig; may hold machine-specific hosts.
 .application.yaml
