@@ -283,7 +283,7 @@ downscaler-fork: context fork-source
 	@$(MAKE) --no-print-directory fork-install
 
 FORK_VALUES := load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/fork.yaml") \
-  $(if $(filter 1,$(DATATIER)),* load("$(HERE)/downscaler/fork-datatier.yaml")) \
+  $(if $(filter 1,$(DATATIER)),* load("$(DOWNSCALER_DIR)/deployments/chart/examples/operator-workload-definitions.yaml") * load("$(HERE)/downscaler/fork-datatier.yaml")) \
   * {"constrainedNamespaces": ["parking-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
 
 fork-install: fork-image fork-chart
