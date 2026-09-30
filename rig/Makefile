@@ -3,6 +3,8 @@
 #
 #   make up        registry, Argo CD, extension, operators, demos, both downscalers
 #   make smoke     start, park and clear through the Argo CD API, on both demos
+#   make e2e       park and start by clicking the extension in Argo CD (headed),
+#                  checking the fork demo's real pods drain and come back
 #   make status | logs | down
 #   make purge     remove everything the rig installed, delete-first, and print
 #                  an inventory proving the cluster is clean of it
@@ -84,7 +86,7 @@ FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Ch
 
 .PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
-        smoke record status logs down purge
+        smoke e2e record status logs down purge
 
 # The demos go in last, once the operators and both downscalers are healthy.
 up: tools context guard
@@ -299,6 +301,13 @@ smoke: context
 	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) DATATIER=$(DATATIER) $(KEEPAWAKE) bash $(HERE)/smoke.sh
 
 # Save real Argo CD API responses as fixtures for the e2e fake.
+# The browser test: a Chromium window clicks PARK and START in the extension on
+# the fork demo, and kubectl checks every pod, data tier included, drains and
+# comes back. Playwright is installed into rig/e2e on the first run.
+e2e: context
+	@cd $(HERE)/e2e && { [ -d node_modules/@playwright/test ] || { npm install --no-audit --no-fund --silent && npx playwright install chromium; }; }
+	@cd $(HERE)/e2e && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) $(KEEPAWAKE) npx playwright test
+
 record: context
 	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) RECORD_DIR=$(ROOT)/ui/test/e2e/fixtures/recorded bash $(HERE)/smoke.sh --record-only
 
