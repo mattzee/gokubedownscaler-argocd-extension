@@ -21,9 +21,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            ui/package-lock.json
-            test/package-lock.json
+          cache-dependency-path: ui/package-lock.json
 
       - name: Install argocd CLI and Lua
         run: |
@@ -74,12 +72,3 @@ jobs:
         run: |
           make dist VERSION=ci
           make dist-check
-
-      # The old hand-written extension, until src/ and test/ are removed.
-      - name: Old UI logic
-        working-directory: test
-        env:
-          CI: "1"
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright test

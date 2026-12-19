@@ -1,7 +1,6 @@
 # argocd-extension-parking
 #
-#   make test            the Lua action tests and the old UI-logic tests
-#   make test-ui         the old hand-written extension in its harness (Playwright), until src/ and test/ go
+#   make test            the Lua action tests
 #   make test-actions    the Lua actions through `argocd admin settings resource-overrides`
 #   make render          regenerate examples/values-parking-actions.yaml from actions/
 #   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
@@ -16,12 +15,9 @@ BUNDLE  := ui/dist/resources/extension-parking.js/extensions-parking.js
 ENTRY   := resources/extension-parking.js/extensions-parking.js
 MAX_BUNDLE_BYTES := 61440
 
-.PHONY: test test-ui test-actions render dist dist-check
+.PHONY: test test-actions render dist dist-check
 
-test: test-actions test-ui
-
-test-ui:
-	cd test && npm ci --no-audit --no-fund && npx playwright test
+test: test-actions
 
 test-actions:
 	bash actions/test/run.sh

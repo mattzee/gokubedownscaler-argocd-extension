@@ -1,6 +1,5 @@
 # Weekly version updates. Actions are pinned by SHA with the tag in a comment;
-# Dependabot updates both. After the TypeScript conversion, change the npm
-# entry's directory from /test to /ui.
+# Dependabot updates both.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,7 +13,7 @@ updates:
       prefix: chore
 
   - package-ecosystem: npm
-    directory: /test
+    directory: /ui
     schedule:
       interval: weekly
     groups:

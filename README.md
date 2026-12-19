@@ -89,17 +89,24 @@ metadata:
 ## Development
 
 ```bash
-make test           # Lua actions + UI logic
+make test           # Lua actions
 make test-actions   # needs the argocd CLI (the version whose Lua sandbox you target) and optionally lua
-make test-ui        # Playwright; the extension runs in a harness with a fake Argo CD API, no cluster
 make render         # after editing actions/, regenerate examples/values-parking-actions.yaml
 make dist VERSION=v0.1.0
 ```
 
-- [`src/extension-parking.js`](src/extension-parking.js): the extension, one
-  hand-written file using the React that Argo CD provides.
+The extension's own checks run in `ui/`:
+
+```bash
+cd ui && npm ci
+npm run lint && npm run typecheck
+npm test                                # unit tests (Vitest)
+npm run e2e:setup && npm run test:e2e   # browser tests on React 16 and 19, with a fake Argo CD API, no cluster
+```
+
+- [`ui/`](ui): the extension, in TypeScript and React, built with webpack and
+  using the React that Argo CD provides.
 - [`actions/`](actions): the Lua actions and their offline tests.
-- [`test/`](test): UI-logic tests.
 - [`rig/`](rig): installs GoKubeDownscaler through Argo CD on a local
   docker-desktop cluster from a published chart, to try the extension against a
   real downscaler.
