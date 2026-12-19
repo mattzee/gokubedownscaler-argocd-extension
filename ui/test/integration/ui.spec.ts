@@ -20,7 +20,7 @@ interface HarnessWindow {
 
 async function open(page: Page, kind: Kind) {
     const {react, framing} = test.info().project.metadata;
-    await page.goto(`/test/e2e/harness.html?react=${react}&framing=${framing}`);
+    await page.goto(`/test/integration/harness.html?react=${react}&framing=${framing}`);
     await page.waitForFunction(k => {
         const w = window as unknown as HarnessWindow;
         return !!(w.__pause && w.__pause.registered[k]);
@@ -392,7 +392,7 @@ test("the extension calls only Argo's API, marked as its own, and nothing else",
     const seen: {url: string; ext: string | undefined}[] = [];
     page.on('request', r => {
         const path = new URL(r.url()).pathname;
-        if (!path.startsWith('/test/e2e/') && !path.startsWith('/dist/')) seen.push({url: r.url(), ext: r.headers()['x-argo-extension']});
+        if (!path.startsWith('/test/integration/') && !path.startsWith('/dist/')) seen.push({url: r.url(), ext: r.headers()['x-argo-extension']});
     });
     await mount(page, 'flyout', fixtures.paused);
     await page.getByRole('button', {name: /RESUME FOR/i}).click();

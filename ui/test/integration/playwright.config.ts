@@ -1,7 +1,9 @@
 import {defineConfig, devices} from '@playwright/test';
 
-// The built extension in the harness host, once per React version Argo CD
-// ships, each loaded through that version's concatenation framing.
+// Integration tests: the built extension in a harness page with a fake Argo CD
+// API (fake-argo.ts), no cluster. Once per React version Argo CD ships, each
+// loaded through that version's concatenation framing. The end-to-end tests,
+// against a real Argo CD and downscalers, are in rig/e2e.
 export default defineConfig({
     testDir: '.',
     testMatch: '*.spec.ts',
@@ -19,12 +21,12 @@ export default defineConfig({
     webServer: {
         // Serves ui/: the harness, the host bundles and the built extension.
         command: 'npx http-server ../.. -p 5179 -c-1 -s',
-        url: 'http://127.0.0.1:5179/test/e2e/harness.html',
+        url: 'http://127.0.0.1:5179/test/integration/harness.html',
         reuseExistingServer: !process.env.CI,
         timeout: 30_000
     },
     projects: [
-        {name: 'react16', use: {...devices['Desktop Chrome']}, metadata: {react: '16', framing: 'raw', argocd: '3.4'}},
-        {name: 'react19', use: {...devices['Desktop Chrome']}, metadata: {react: '19', framing: 'try', argocd: '3.5'}}
+        {name: 'integration · react16', use: {...devices['Desktop Chrome']}, metadata: {react: '16', framing: 'raw', argocd: '3.4'}},
+        {name: 'integration · react19', use: {...devices['Desktop Chrome']}, metadata: {react: '19', framing: 'try', argocd: '3.5'}}
     ]
 });

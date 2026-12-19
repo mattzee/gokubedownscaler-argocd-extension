@@ -88,20 +88,24 @@ metadata:
 
 ## Development
 
+The tests come in three levels:
+
+| Level | What it tests | Where | Run it |
+| --- | --- | --- | --- |
+| Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
+| Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
+| End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `rig/e2e`, `rig/smoke.sh` | `make test-e2e` |
+
+`make test` runs unit and integration, the same as CI. The end-to-end run brings
+the rig up, tests it and takes it down again. Add `HEADED=1` to watch the browser
+and `KEEP=1` to leave the rig running. See [`rig/`](rig) for what it needs.
+
 ```bash
-make test           # Lua actions
+(cd ui && npm ci && npm run test:integration:setup)   # once
+(cd ui && npm run lint && npm run typecheck)
 make test-actions   # needs the argocd CLI (the version whose Lua sandbox you target) and optionally lua
 make render         # after editing actions/, regenerate examples/values-pause-actions.yaml
 make dist VERSION=v0.1.0
-```
-
-The extension's own checks run in `ui/`:
-
-```bash
-cd ui && npm ci
-npm run lint && npm run typecheck
-npm test                                # unit tests (Vitest)
-npm run e2e:setup && npm run test:e2e   # browser tests on React 16 and 19, with a fake Argo CD API, no cluster
 ```
 
 - [`ui/`](ui): the extension, in TypeScript and React, built with webpack and

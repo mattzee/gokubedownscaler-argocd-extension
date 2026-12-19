@@ -1,4 +1,0 @@
-# ECK operator (chart elastic/eck-operator 3.5.0) for the Elasticsearch in the
-# fork demo. Chart defaults, made explicit: manage every namespace, so it
-# reconciles the Elasticsearch in the fork demo.
-managedNamespaces: []

@@ -27,8 +27,8 @@ export default tseslint.config(
     },
     // The e2e harness host: browser modules, bundled by webpack.
     {
-        files: ['test/e2e/host/*.js'],
-        ignores: ['test/e2e/host/webpack.config.js'],
+        files: ['test/integration/host/*.js'],
+        ignores: ['test/integration/host/webpack.config.js'],
         extends: [js.configs.recommended],
         languageOptions: {
             globals: globals.browser
@@ -36,7 +36,7 @@ export default tseslint.config(
     },
     // webpack configs: Node CommonJS.
     {
-        files: ['webpack.config.js', 'test/e2e/host/webpack.config.js'],
+        files: ['webpack.config.js', 'test/integration/host/webpack.config.js'],
         extends: [js.configs.recommended],
         languageOptions: {
             globals: globals.node,

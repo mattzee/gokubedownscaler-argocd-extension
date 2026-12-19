@@ -1,5 +1,0 @@
-# CloudNativePG operator (chart cnpg/cloudnative-pg 0.29.0) for the Postgres
-# Cluster in the fork demo. Chart defaults, made explicit: watch every
-# namespace.
-config:
-  clusterWide: true

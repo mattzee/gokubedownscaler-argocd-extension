@@ -1,7 +1,14 @@
 # argocd-extension-parking
 #
-#   make test            the Lua action tests
-#   make test-actions    the Lua actions through `argocd admin settings resource-overrides`
+# Tests, by level:
+#   make test-unit         unit: the ui code on its own (Vitest)
+#   make test-integration  integration: the ui against a fake Argo CD API on React 16
+#                          and 19 (Playwright), and the Lua actions through the argocd CLI
+#   make test              both of the above; what CI runs
+#   make test-e2e          end to end: real Argo CD and downscalers on Docker Desktop
+#                          (rig/). HEADED=1 to watch the browser, KEEP=1 to keep the rig up
+#   make test-actions      only the Lua actions through `argocd admin settings resource-overrides`
+#
 #   make render          regenerate examples/values-pause-actions.yaml from actions/
 #   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
 #   make dist-check      check the tarball, checksum and bundle that make dist produced
@@ -15,9 +22,18 @@ BUNDLE  := ui/dist/resources/extension-parking.js/extensions-parking.js
 ENTRY   := resources/extension-parking.js/extensions-parking.js
 MAX_BUNDLE_BYTES := 61440
 
-.PHONY: test test-actions render dist dist-check
+.PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check
 
-test: test-actions
+test: test-unit test-integration
+
+test-unit:
+	npm --prefix ui run test:unit
+
+test-integration: test-actions
+	npm --prefix ui run test:integration
+
+test-e2e:
+	$(MAKE) -C rig test
 
 test-actions:
 	bash actions/test/run.sh

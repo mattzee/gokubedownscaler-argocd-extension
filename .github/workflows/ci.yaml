@@ -30,7 +30,7 @@ jobs:
           chmod +x /usr/local/bin/argocd
           sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
 
-      - name: Lua actions
+      - name: "integration: Lua actions through the argocd CLI"
         run: make test-actions
 
       - name: utc() on fixed epochs
@@ -55,18 +55,20 @@ jobs:
         working-directory: ui
         run: npm run typecheck
 
-      - name: ui — unit tests
+      - name: "unit: ui"
         working-directory: ui
-        run: npm test
+        run: npm run test:unit
 
-      - name: ui — e2e on React 16 and 19
+      # The ui in a harness with a fake Argo CD API. The end-to-end tests need a
+      # real cluster (make test-e2e) and do not run in CI.
+      - name: "integration: ui on React 16 and 19, mocked Argo CD"
         working-directory: ui
         env:
           CI: "1"
         run: |
-          npm run e2e:setup
+          npm run test:integration:setup
           npx playwright install --with-deps chromium
-          npm run test:e2e
+          npm run test:integration
 
       - name: Tarball and bundle
         run: |
