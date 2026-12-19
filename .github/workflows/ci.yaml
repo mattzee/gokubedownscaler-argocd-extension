@@ -40,8 +40,8 @@ jobs:
       - name: Generated values are up to date
         run: |
           make render
-          git diff --exit-code -- examples/values-parking-actions.yaml ||
-            { echo "::error::run make render and commit examples/values-parking-actions.yaml"; exit 1; }
+          git diff --exit-code -- examples/values-pause-actions.yaml ||
+            { echo "::error::run make render and commit examples/values-pause-actions.yaml"; exit 1; }
 
       - name: ui — install
         working-directory: ui

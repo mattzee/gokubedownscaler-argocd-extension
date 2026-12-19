@@ -1,5 +1,5 @@
 # Lightweight workloads: the pause image starts in a second and uses no CPU,
-# so parking and starting converge within one downscaler scan.
+# so pausing and resuming converge within one downscaler scan.
 {{- range $w := list (dict "kind" "Deployment" "name" "web" "replicas" 2) (dict "kind" "Deployment" "name" "worker" "replicas" 1) (dict "kind" "StatefulSet" "name" "data" "replicas" 2) }}
 ---
 apiVersion: apps/v1

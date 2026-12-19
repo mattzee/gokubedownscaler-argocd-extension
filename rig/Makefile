@@ -18,8 +18,8 @@
 #                argocd release; `helm get values argocd` first to keep yours.
 #   operators    the data-tier operators (only with DATATIER=1)
 #   demo         the demo chart, pushed to the registry; the dev project and
-#                three Applications: parking-demo-upstream, parking-demo-fork
-#                (opted in) and parking-demo-optout (not opted in)
+#                three Applications: pause-demo-upstream, pause-demo-fork
+#                (opted in) and pause-demo-optout (not opted in)
 #   downscalers  stock GoKubeDownscaler (public chart and image) for the
 #                upstream demo, and the fork for the fork demo, built from
 #                DOWNSCALER_REPO at DOWNSCALER_REF (or DOWNSCALER_DIR). Each is
@@ -150,10 +150,10 @@ guard: context
 
 registry: tools
 	@if curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null 2>&1; then echo "registry: using the one on $(REGISTRY)"; exit 0; fi; \
-	docker run -d --restart=always -p 127.0.0.1:5000:5000 --name parking-rig-registry registry:2 >/dev/null; \
+	docker run -d --restart=always -p 127.0.0.1:5000:5000 --name pause-rig-registry registry:2 >/dev/null; \
 	for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null 2>&1 && break; sleep 1; done; \
-	curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null || { echo "registry: parking-rig-registry does not answer on $(REGISTRY)"; exit 1; }; \
-	echo "registry: started parking-rig-registry on $(REGISTRY)"
+	curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null || { echo "registry: pause-rig-registry does not answer on $(REGISTRY)"; exit 1; }; \
+	echo "registry: started pause-rig-registry on $(REGISTRY)"
 
 extension: context
 	@$(KUBECTL) create namespace $(ARGO_NS) --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null
@@ -181,7 +181,7 @@ argocd: context
 	echo "argocd: chart $(ARGOCD_CHART) (Argo CD $(ARGOCD)), CRDs installed by this release: $$crds"; \
 	$(HELM) upgrade --install $(ARGO_RELEASE) argo/argo-cd -n $(ARGO_NS) --create-namespace --version $(ARGOCD_CHART) \
 	  -f $(HERE)/argocd/values.yaml \
-	  -f $(ROOT)/examples/values-parking-actions.yaml \
+	  -f $(ROOT)/examples/values-pause-actions.yaml \
 	  -f $(ROOT)/examples/values-rbac.yaml \
 	  -f $(HERE)/argocd/extension-$(EXT).yaml \
 	  $(if $(filter release,$(EXT)),--set-string 'server.extensions.extensionList[0].env[1].value=$(EXT_RELEASE_URL)/extension.tar' --set-string 'server.extensions.extensionList[0].env[2].value=$(EXT_RELEASE_URL)/extension_checksums.txt') \
@@ -218,12 +218,12 @@ operators: context
 demo: context registry
 	@mkdir -p $(HERE)/.build
 	@helm package $(HERE)/demo --version $(DEMO_VERSION) -d $(HERE)/.build >/dev/null
-	@out=$$(helm push $(HERE)/.build/parking-demo-$(DEMO_VERSION).tgz oci://$(REGISTRY)/charts --plain-http 2>&1) || { echo "$$out"; exit 1; }
+	@out=$$(helm push $(HERE)/.build/pause-demo-$(DEMO_VERSION).tgz oci://$(REGISTRY)/charts --plain-http 2>&1) || { echo "$$out"; exit 1; }
 	@$(KUBECTL) apply -f $(HERE)/argocd/project-dev.yaml >/dev/null
 	@for d in $(DEMOS); do \
 	  case $$d in optout) vals='{"enabled": false, "downscaler": "none"}';; fork) vals='{"dataTier": $(DATATIER_BOOL), "downscaler": "fork"}';; \
 	    *) vals='{"downscaler": "upstream"}';; esac; \
-	  yq ".metadata.name = \"parking-demo-$$d\" | .spec.destination.namespace = \"parking-demo-$$d\" \
+	  yq ".metadata.name = \"pause-demo-$$d\" | .spec.destination.namespace = \"pause-demo-$$d\" \
 	    | .spec.source.targetRevision = \"$(DEMO_VERSION)\" | .spec.source.helm.valuesObject = $$vals" \
 	    $(HERE)/argocd/demo-app.yaml | $(KUBECTL) apply -f - >/dev/null; \
 	done
@@ -232,25 +232,25 @@ demo: context registry
 demo-wait: context
 	@for d in $(DEMOS); do \
 	  for i in $$(seq 1 60); do \
-	    s=$$($(KUBECTL) -n $(ARGO_NS) get application parking-demo-$$d -o jsonpath='{.status.sync.status}/{.status.operationState.phase}' 2>/dev/null || true); \
-	    if [ "$$s" = "Synced/Succeeded" ]; then echo "demo: parking-demo-$$d synced ($(DEMO_VERSION))"; break; fi; \
-	    if [ $$i = 60 ]; then echo "demo: parking-demo-$$d did not sync ($$s)"; exit 1; fi; sleep 5; \
+	    s=$$($(KUBECTL) -n $(ARGO_NS) get application pause-demo-$$d -o jsonpath='{.status.sync.status}/{.status.operationState.phase}' 2>/dev/null || true); \
+	    if [ "$$s" = "Synced/Succeeded" ]; then echo "demo: pause-demo-$$d synced ($(DEMO_VERSION))"; break; fi; \
+	    if [ $$i = 60 ]; then echo "demo: pause-demo-$$d did not sync ($$s)"; exit 1; fi; sleep 5; \
 	  done; \
 	done
 
 # Each downscaler is limited to its demo namespace and creates its Role there,
-# so the namespaces exist first: empty, with no parking annotations, so the
+# so the namespaces exist first: empty, with no pause annotations, so the
 # downscalers leave them alone until the demos arrive.
 downscalers: context
-	@for d in $(DEMOS); do $(KUBECTL) create namespace parking-demo-$$d --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; done
+	@for d in $(DEMOS); do $(KUBECTL) create namespace pause-demo-$$d --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; done
 	@$(MAKE) --no-print-directory downscaler-upstream downscaler-fork
 
 downscaler-upstream: context
 	@$(call helm_adopt,rig-downscaler-upstream,rig-downscaler-upstream)
 	@$(call chart_app,downscaler-upstream,$(UPSTREAM_REPO),go-kube-downscaler,$(UPSTREAM_VERSION),rig-downscaler-upstream,rig-downscaler-upstream,\
-	  load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/upstream.yaml") * {"constrainedNamespaces": ["parking-demo-upstream"]})
+	  load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/upstream.yaml") * {"constrainedNamespaces": ["pause-demo-upstream"]})
 	@$(call app_wait,downscaler-upstream,60)
-	@echo "downscaler: stock $(UPSTREAM_VERSION) scales parking-demo-upstream"
+	@echo "downscaler: stock $(UPSTREAM_VERSION) scales pause-demo-upstream"
 
 fork-image: registry
 	@test -f $(DOWNSCALER_DIR)/build/kubedownscaler/Dockerfile || { echo "DOWNSCALER_DIR=$(DOWNSCALER_DIR) is not a GoKubeDownscaler checkout"; exit 1; }
@@ -286,13 +286,13 @@ downscaler-fork: context fork-source
 
 FORK_VALUES := load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/fork.yaml") \
   $(if $(filter 1,$(DATATIER)),* load("$(DOWNSCALER_DIR)/deployments/chart/examples/operator-workload-definitions.yaml") * load("$(HERE)/downscaler/fork-datatier.yaml")) \
-  * {"constrainedNamespaces": ["parking-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
+  * {"constrainedNamespaces": ["pause-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
 
 fork-install: fork-image fork-chart
 	@$(call helm_adopt,rig-downscaler-fork,rig-downscaler-fork)
 	@$(call chart_app,downscaler-fork,$(REGISTRY_POD)/charts,go-kube-downscaler,$(FORK_CHART_VERSION),rig-downscaler-fork,rig-downscaler-fork,$(FORK_VALUES))
 	@$(call app_wait,downscaler-fork,60)
-	@echo "downscaler: fork $(FORK_TAG) from $(DOWNSCALER_DIR) scales parking-demo-fork"
+	@echo "downscaler: fork $(FORK_TAG) from $(DOWNSCALER_DIR) scales pause-demo-fork"
 
 # On macOS, caffeinate keeps the machine awake for the run: sleep pauses
 # Docker Desktop and fails every call in flight.
@@ -301,7 +301,7 @@ smoke: context
 	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) DATATIER=$(DATATIER) $(KEEPAWAKE) bash $(HERE)/smoke.sh
 
 # Save real Argo CD API responses as fixtures for the e2e fake.
-# The browser test: a Chromium window clicks PARK and START in the extension on
+# The browser test: a Chromium window clicks PAUSE and RESUME in the extension on
 # the fork demo, and kubectl checks every pod, data tier included, drains and
 # comes back. Playwright is installed into rig/e2e on the first run.
 e2e: context
@@ -315,9 +315,9 @@ status: context
 	@$(KUBECTL) -n $(ARGO_NS) get applications -o custom-columns='APP:.metadata.name,PROJECT:.spec.project,SYNC:.status.sync.status,HEALTH:.status.health.status,CHART:.spec.source.targetRevision' 2>/dev/null || true
 	@for d in upstream fork; do echo "--- rig-downscaler-$$d"; \
 	  $(KUBECTL) -n rig-downscaler-$$d get deploy -o custom-columns='NAME:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image' 2>/dev/null || true; done
-	@for d in $(DEMOS); do echo "--- parking-demo-$$d"; \
-	  $(KUBECTL) get ns parking-demo-$$d -o jsonpath='{.metadata.annotations}{"\n"}' 2>/dev/null || true; \
-	  $(KUBECTL) -n parking-demo-$$d get deploy,sts -o custom-columns='KIND:.kind,NAME:.metadata.name,WANT:.spec.replicas,READY:.status.readyReplicas' 2>/dev/null || true; done
+	@for d in $(DEMOS); do echo "--- pause-demo-$$d"; \
+	  $(KUBECTL) get ns pause-demo-$$d -o jsonpath='{.metadata.annotations}{"\n"}' 2>/dev/null || true; \
+	  $(KUBECTL) -n pause-demo-$$d get deploy,sts -o custom-columns='KIND:.kind,NAME:.metadata.name,WANT:.spec.replicas,READY:.status.readyReplicas' 2>/dev/null || true; done
 
 WHICH ?= fork
 logs: context
@@ -327,8 +327,8 @@ logs: context
 # live there), the registry container, the data-tier operators (their
 # Applications go, the operators keep running) and the Argo CD CRDs.
 down: context
-	-for d in $(DEMOS); do $(KUBECTL) -n $(ARGO_NS) delete application parking-demo-$$d --wait --timeout=180s; done
-	-for d in $(DEMOS); do $(KUBECTL) delete namespace parking-demo-$$d --wait --timeout=300s; done
+	-for d in $(DEMOS); do $(KUBECTL) -n $(ARGO_NS) delete application pause-demo-$$d --wait --timeout=180s; done
+	-for d in $(DEMOS); do $(KUBECTL) delete namespace pause-demo-$$d --wait --timeout=300s; done
 	-for a in downscaler-upstream downscaler-fork; do $(KUBECTL) -n $(ARGO_NS) delete application $$a --wait --timeout=180s; done
 	-for a in $(OPERATORS); do $(KUBECTL) -n $(ARGO_NS) delete application $$a --ignore-not-found; done
 	-$(KUBECTL) -n $(ARGO_NS) delete appproject dev platform --ignore-not-found

@@ -4,8 +4,8 @@ const { test, expect } = require("@playwright/test");
 const { execFileSync } = require("child_process");
 
 const ARGO = process.env.ARGO_URL || "https://localhost";
-const APP = process.env.ARGO_APP_NAME || "parking-demo-fork";
-const NS = process.env.PARKING_NS || APP;
+const APP = process.env.ARGO_APP_NAME || "pause-demo-fork";
+const NS = process.env.PAUSE_NS || APP;
 const CTX = process.env.KUBE_CONTEXT || "docker-desktop";
 const WANT_UP = Number(process.env.WANT_UP || 11);
 

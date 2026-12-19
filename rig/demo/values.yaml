@@ -1,4 +1,4 @@
-# Opt the namespace in to parking. The optout demo sets this to false.
+# Opt the namespace in to pause. The optout demo sets this to false.
 enabled: true
 
 # downscaler/uptime. Always up by default, so what the smoke test sees depends
@@ -12,5 +12,5 @@ dataTier: false
 image: registry.k8s.io/pause:3.10
 
 # Which of the rig's downscalers watches this namespace (upstream, fork or
-# none), shown as the parking-rig/downscaler label. The Makefile sets it.
+# none), shown as the pause-rig/downscaler label. The Makefile sets it.
 downscaler: ""

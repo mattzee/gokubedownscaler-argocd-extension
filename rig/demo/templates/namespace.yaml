@@ -8,7 +8,7 @@ metadata:
   {{- with .Values.downscaler }}
   labels:
     # Which of the rig's downscalers watches this namespace.
-    parking-rig/downscaler: {{ . | quote }}
+    pause-rig/downscaler: {{ . | quote }}
   {{- end }}
   annotations:
     {{- if .Values.enabled }}

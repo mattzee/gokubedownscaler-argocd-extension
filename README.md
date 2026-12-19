@@ -69,7 +69,7 @@ layer these onto your values:
 1. [`examples/values-extension.yaml`](examples/values-extension.yaml): the
    chart's extension installer downloads a release tarball and checks its
    checksum (`extension.tar`, `extension_checksums.txt`).
-2. [`examples/values-parking-actions.yaml`](examples/values-parking-actions.yaml):
+2. [`examples/values-pause-actions.yaml`](examples/values-pause-actions.yaml):
    the `resume`, `pause` and `clear` actions, generated from [`actions/`](actions).
 3. [`examples/values-rbac.yaml`](examples/values-rbac.yaml): who may run them.
 
@@ -91,7 +91,7 @@ metadata:
 ```bash
 make test           # Lua actions
 make test-actions   # needs the argocd CLI (the version whose Lua sandbox you target) and optionally lua
-make render         # after editing actions/, regenerate examples/values-parking-actions.yaml
+make render         # after editing actions/, regenerate examples/values-pause-actions.yaml
 make dist VERSION=v0.1.0
 ```
 

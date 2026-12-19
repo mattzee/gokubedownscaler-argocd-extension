@@ -1,5 +1,5 @@
 # argo-cd chart values for the rig's Argo CD (release argocd, namespace
-# argocd). Layered with examples/values-parking-actions.yaml,
+# argocd). Layered with examples/values-pause-actions.yaml,
 # examples/values-rbac.yaml and one of extension-local.yaml or
 # extension-release.yaml, so the actions and RBAC run exactly as shipped.
 #

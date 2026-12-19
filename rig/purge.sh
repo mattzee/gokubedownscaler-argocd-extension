@@ -17,7 +17,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 k() { kubectl --context "$KCTX" "$@"; }
 step() { printf '\n%s\n' "$*"; }
 
-DEMO_NS="parking-demo-upstream parking-demo-fork parking-demo-optout"
+DEMO_NS="pause-demo-upstream pause-demo-fork pause-demo-optout"
 DOWNSCALER_NS="rig-downscaler-upstream rig-downscaler-fork"
 OPERATOR_NS="cnpg-system rabbitmq-system mongodb-operator elastic-system redis-operator"
 # Helm release names the rig installs (directly or through Argo CD).
@@ -65,7 +65,7 @@ done
 
 step "3. downscalers, demos, operators: Applications, then namespaces"
 if have_argo; then
-  for a in downscaler-upstream downscaler-fork parking-demo-upstream parking-demo-fork parking-demo-optout \
+  for a in downscaler-upstream downscaler-fork pause-demo-upstream pause-demo-fork pause-demo-optout \
            operator-cnpg operator-rabbitmq operator-mongodb operator-eck operator-redis; do
     delete_app "$a" && echo "   application $a"
   done
@@ -102,8 +102,8 @@ for kind in validatingwebhookconfiguration mutatingwebhookconfiguration clusterr
 done
 
 step "6. local"
-if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx parking-rig-registry; then
-  docker rm -f parking-rig-registry >/dev/null && echo "   registry container parking-rig-registry"
+if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx pause-rig-registry; then
+  docker rm -f pause-rig-registry >/dev/null && echo "   registry container pause-rig-registry"
 fi
 rm -rf "$HERE/.build" && echo "   rig/.build"
 

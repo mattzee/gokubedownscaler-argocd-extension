@@ -3,7 +3,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: parking-demo
+  name: pause-demo
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -11,21 +11,21 @@ spec:
   project: dev
   source:
     repoURL: host.docker.internal:5000/charts
-    chart: parking-demo
+    chart: pause-demo
     targetRevision: ""
     helm:
       valuesObject: {}
   destination:
     server: https://kubernetes.default.svc
-    namespace: parking-demo
+    namespace: pause-demo
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
     syncOptions:
       - RespectIgnoreDifferences=true
-  # The downscaler and the parking actions own these fields. Without this,
-  # self-heal would undo every park and start.
+  # The downscaler and the pause actions own these fields. Without this,
+  # self-heal would undo every pause and resume.
   ignoreDifferences:
     - group: ""
       kind: Namespace

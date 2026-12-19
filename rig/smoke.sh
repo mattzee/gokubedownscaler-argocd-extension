@@ -75,7 +75,7 @@ wait_state() { # ns want label [seconds]
 
 # The whole sequence for one demo (upstream or fork).
 run_demo() {
-  local app=parking-demo-$1 until
+  local app=pause-demo-$1 until
   echo "$app"
   # Start clean: drop any window a previous run or a manual test left behind.
   act "$app" "clear (reset)" clear || return
@@ -95,7 +95,7 @@ ready_pods() { # ns -> pods whose Ready condition is True
 pod_count() { k -n "$1" get pods --no-headers 2>/dev/null | grep -c . || true; }
 
 run_datatier() {
-  local app=parking-demo-fork want=11 n end # 5 pause pods + postgres, rabbitmq, elastic, mongodb, redis, sentinel
+  local app=pause-demo-fork want=11 n end # 5 pause pods + postgres, rabbitmq, elastic, mongodb, redis, sentinel
   echo "$app data tier"
   end=$((SECONDS + 900))
   while [ $SECONDS -lt $end ]; do n=$(ready_pods "$app"); [ "$n" -ge $want ] && break; sleep 10; done
@@ -112,7 +112,7 @@ run_datatier() {
 }
 
 check_optout() {
-  local app=parking-demo-optout code
+  local app=pause-demo-optout code
   echo "$app"
   code=$(run_action "$app" resume duration=1h)
   if [ "$code" != 200 ] && grep -q "Pause is not turned on for this namespace" "$tmp/body.$app"; then
@@ -127,12 +127,12 @@ check_served() {
   # Match the registration call: the opt-in annotation environment-parking/enabled
   # is in the bundle too, so a bare "environment-parking" would match without it.
   if curl -k -fsS -m 10 "$ARGO_URL/extensions.js" | grep -qE "[\"']environment-parking[\"']"; then ok "serves the pause extension (registration id environment-parking)"; else bad "serves the pause extension" "$ARGO_URL/extensions.js has no environment-parking"; fi
-  if curl -k -fsS -m 10 "$ARGO_URL/api/v1/applications?appNamespace=$ARGO_NS" | grep -q '"parking-demo-fork"'; then ok "anonymous users see the dev Applications"; else bad "anonymous users see the dev Applications" "list did not include parking-demo-fork"; fi
+  if curl -k -fsS -m 10 "$ARGO_URL/api/v1/applications?appNamespace=$ARGO_NS" | grep -q '"pause-demo-fork"'; then ok "anonymous users see the dev Applications"; else bad "anonymous users see the dev Applications" "list did not include pause-demo-fork"; fi
 }
 
 # Real responses for ui/test/e2e/fake-argo.ts.
 record() {
-  local app=parking-demo-fork q="appNamespace=$ARGO_NS"
+  local app=pause-demo-fork q="appNamespace=$ARGO_NS"
   mkdir -p "$RECORD_DIR"
   save() { # file url [curl args...]
     local f=$1 url=$2 code; shift 2
@@ -144,8 +144,8 @@ record() {
   save deployment "$ARGO_URL/api/v1/applications/$app/resource?$q&namespace=$app&resourceName=web&version=v1&kind=Deployment&group=apps"
   save resource-tree "$ARGO_URL/api/v1/applications/$app/resource-tree?$q"
   save not-in-app "$ARGO_URL/api/v1/applications/$app/resource?$q&namespace=&resourceName=not-in-this-app&version=v1&kind=Namespace&group="
-  save action-refused "$ARGO_URL/api/v1/applications/parking-demo-optout/resource/actions/v2" -X POST -H 'Content-Type: application/json' \
-    -d "{\"name\":\"parking-demo-optout\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"parking-demo-optout\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"resume\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"1h\"}]}"
+  save action-refused "$ARGO_URL/api/v1/applications/pause-demo-optout/resource/actions/v2" -X POST -H 'Content-Type: application/json' \
+    -d "{\"name\":\"pause-demo-optout\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"pause-demo-optout\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"resume\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"1h\"}]}"
   save action-bad-param "$ARGO_URL/api/v1/applications/$app/resource/actions/v2" -X POST -H 'Content-Type: application/json' \
     -d "{\"name\":\"$app\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"$app\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"resume\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"9h\"}]}"
 }
@@ -168,8 +168,8 @@ if ! curl -k -fsS -m 10 -o /dev/null "$ARGO_URL/"; then
   echo "smoke: Argo CD does not answer on $ARGO_URL. Run make -C rig up first."; exit 1
 fi
 for d in upstream fork optout; do
-  if ! k get namespace "parking-demo-$d" >/dev/null 2>&1; then
-    echo "smoke: the demo parking-demo-$d is missing. Run make -C rig up first."; exit 1
+  if ! k get namespace "pause-demo-$d" >/dev/null 2>&1; then
+    echo "smoke: the demo pause-demo-$d is missing. Run make -C rig up first."; exit 1
   fi
 done
 

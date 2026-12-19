@@ -2,7 +2,7 @@
 #
 #   make test            the Lua action tests
 #   make test-actions    the Lua actions through `argocd admin settings resource-overrides`
-#   make render          regenerate examples/values-parking-actions.yaml from actions/
+#   make render          regenerate examples/values-pause-actions.yaml from actions/
 #   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
 #   make dist-check      check the tarball, checksum and bundle that make dist produced
 #

@@ -2,7 +2,7 @@
 # (constrainedNamespaces, set by the Makefile), so the two run side by side
 # without scaling the same workloads.
 extraArguments:
-  # Scan often, so parking and starting show within a minute.
+  # Scan often, so pausing and resuming show within a minute.
   - --interval=30s
   # The downscaler leaves workloads alone for a grace period after they are
   # created (15 minutes by default). The demos are created moments before
