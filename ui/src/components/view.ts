@@ -30,6 +30,8 @@ export interface PhaseView {
     parkOptions: string[];
     parkDefault: string;
     parkNote: string;
+    // The until-resume choice shown as the time it ends, e.g. "Until Fri, 08:00 NZDT".
+    untilLabel: string;
     // A park or on-demand window is set: offer to clear it and follow the schedule.
     showScheduleLink: boolean;
 }
@@ -80,8 +82,8 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     const base: PhaseView = {
         phase,
         color: '#766F94',
-        icon: 'fa-moon',
-        label: 'Parked',
+        icon: 'fa-pause-circle',
+        label: 'Paused',
         sub: '',
         detail: '',
         nextTransition: '',
@@ -97,9 +99,12 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         parkOptions: [],
         parkDefault: '',
         parkNote: '',
+        untilLabel: '',
         showScheduleLink: false
     };
-    const wakeAhead = parkPlan(status, now).kind === 'until';
+    const plan = parkPlan(status, now);
+    const wakeAhead = plan.kind === 'until';
+    base.untilLabel = plan.kind === 'until' ? `Until ${schedDay(new Date(plan.until * 1000).toISOString(), tz)}` : '';
     const parkOptions = wakeAhead ? [UNTIL_WAKE, ...PARK_DURATIONS] : PARK_DURATIONS;
     const parkDefault = wakeAhead ? UNTIL_WAKE : '2h';
 
@@ -108,21 +113,21 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             color: '#18BE94',
             icon: 'fa-calendar-check',
             label: 'Running',
-            sub: comesDown ? `On schedule · parks at ${comesDown}` : 'On schedule, up around the clock',
+            sub: comesDown ? `On schedule · pauses at ${comesDown}` : 'On schedule, up around the clock',
             detail: comesDown
-                ? `Running on its recurring schedule. It parks itself at ${comesDown} when the window closes.`
+                ? `Running on its recurring schedule. It pauses itself at ${comesDown} when the window closes.`
                 : 'Running on its schedule, which keeps it up around the clock.',
-            nextTransition: comesDown ? `${comesDown}, parks` : 'None: up around the clock',
-            actionLabel: 'PARK',
+            nextTransition: comesDown ? `${comesDown}, pauses` : 'None: up around the clock',
+            actionLabel: 'PAUSE',
             actionBg: '#6D7F8B',
             primary: 'park',
             parkOptions,
             parkDefault,
             parkNote: wakeAhead
-                ? 'Park until the schedule next wakes it, for a set time, or indefinitely.'
+                ? 'Pause until the schedule next resumes it, for a set time, or indefinitely.'
                 : comesDown
-                  ? 'The schedule wakes it in under 2 minutes, so choose how long to park it for.'
-                  : 'Its schedule never parks it, so choose how long to park it for.'
+                  ? 'The schedule resumes it in under 2 minutes, so choose how long to pause it for.'
+                  : 'Its schedule never pauses it, so choose how long to pause it for.'
         });
     }
     if (phase === 'ondemand') {
@@ -131,8 +136,8 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             icon: 'fa-clock',
             label: 'Running on demand',
             sub: comesDown ? `Up until ${comesDown}.` : 'Up on demand.',
-            detail: comesDown ? `Started on demand. Up until ${comesDown}, then it parks itself because the schedule has it off at this hour.` : 'Started on demand.',
-            nextTransition: comesDown ? `${comesDown}, parks` : '—',
+            detail: comesDown ? `Resumed on demand. Up until ${comesDown}, then it pauses itself because the schedule has it off at this hour.` : 'Resumed on demand.',
+            nextTransition: comesDown ? `${comesDown}, pauses` : '—',
             showStart: true,
             startTitle: 'EXTEND TO',
             startNote: 'Extending recomputes the end time from now, not from the current end.',
@@ -141,7 +146,7 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             actionLabel: 'EXTEND',
             actionBg: '#00A2B3',
             primary: 'start',
-            // "Park it instead": until the schedule wakes it, or for the chosen preset.
+            // "Pause it instead": until the schedule resumes it, or for the chosen preset.
             parkDefault: wakeAhead ? UNTIL_WAKE : ''
         });
     }
@@ -171,23 +176,23 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         return Object.assign(base, {
             color: '#0DADEA',
             icon: capacity ? 'fa-hourglass-half' : 'fa-circle-notch parking-spin',
-            label: 'Starting',
+            label: 'Resuming',
             sub: capacity
                 ? `${waiting} pod${waiting === 1 ? '' : 's'} waiting for a node.`
                 : ws.length
                   ? `${done} of ${ws.length} workloads ready.`
                   : 'Scaling the workloads back up.',
             detail: capacity
-                ? 'Some pods cannot be scheduled until the cluster adds a node. That usually takes a few minutes, longer than an ordinary start. This becomes Running once every workload is ready.'
+                ? 'Some pods cannot be scheduled until the cluster adds a node. That usually takes a few minutes, longer than an ordinary resume. This becomes Running once every workload is ready.'
                 : 'The downscaler is scaling the workloads back up and their pods are starting. This becomes Running once every workload is ready.',
-            nextTransition: comesDown ? `${comesDown}, parks` : '—',
+            nextTransition: comesDown ? `${comesDown}, pauses` : '—',
             showStart: false,
             actionLabel: '',
             primary: 'none'
         });
     }
     if (phase === 'parking') {
-        // The park is written but the cluster has not caught up. First the
+        // The pause is written but the cluster has not caught up. First the
         // downscaler has to scan and scale the workloads to zero; then their pods
         // terminate. The tree, not the annotation, says which.
         const waiting = (status.workloads || []).filter(w => w.desired > 0).length;
@@ -195,14 +200,14 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         return Object.assign(base, {
             color: '#0DADEA',
             icon: 'fa-circle-notch parking-spin',
-            label: 'Parking',
+            label: 'Pausing',
             sub: waiting
                 ? `Waiting for the downscaler to scale ${waiting} workload${waiting === 1 ? '' : 's'} to zero.`
                 : `Scaling to zero — ${pods} pod${pods === 1 ? '' : 's'} still terminating.`,
             detail: waiting
-                ? 'The park window is written. The downscaler scales the workloads to zero on its next scan, then their pods terminate. This becomes Parked once the last pod is gone.'
-                : 'The park window is written and the downscaler has scaled the workloads to zero; their pods are still terminating. This becomes Parked once the last pod is gone.',
-            nextTransition: wake ? `${wake}, wakes` : '—',
+                ? 'The pause window is written. The downscaler scales the workloads to zero on its next scan, then their pods terminate. This becomes Paused once the last pod is gone.'
+                : 'The pause window is written and the downscaler has scaled the workloads to zero; their pods are still terminating. This becomes Paused once the last pod is gone.',
+            nextTransition: wake ? `${wake}, resumes` : '—',
             showStart: false,
             actionLabel: '',
             primary: 'none'
@@ -214,31 +219,31 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             icon: 'fa-question-circle',
             label: 'Unknown',
             sub: status.state ? `Unrecognised state "${status.state}".` : 'No state reported.',
-            detail: "This panel does not recognise the namespace's parking state, so it cannot say whether the environment is running or parked.",
+            detail: "This panel does not recognise the namespace's pause state, so it cannot say whether the namespace is running or paused.",
             nextTransition: '—',
             showStart: false,
             actionLabel: '',
             primary: 'none'
         });
     }
-    // parked
+    // paused
     return Object.assign(base, {
         color: '#766F94',
-        icon: 'fa-moon',
-        label: 'Parked',
-        sub: status.openEnded ? 'Parked indefinitely.' : wake ? `Wakes ${wake}.` : 'Parked. On-demand start only.',
+        icon: 'fa-pause-circle',
+        label: 'Paused',
+        sub: status.openEnded ? 'Paused indefinitely.' : wake ? `Resumes ${wake}.` : 'Paused. Resume on demand only.',
         detail: status.openEnded
-            ? 'Parked. Workloads are at zero replicas. It stays parked until someone starts it or sends it back to the schedule.'
+            ? 'Paused. Workloads are at zero replicas. It stays paused until someone resumes it or sends it back to the schedule.'
             : wake
-              ? `Parked. Workloads are at zero replicas. It wakes on its own at ${wake}.`
-              : 'Parked. Workloads are at zero replicas. It has no scheduled wake; start it on demand.',
-        nextTransition: status.openEnded ? 'None: parked indefinitely' : wake ? `${wake}, wakes` : '—',
+              ? `Paused. Workloads are at zero replicas. It resumes on its own at ${wake}.`
+              : 'Paused. Workloads are at zero replicas. It has no scheduled resume; resume it on demand.',
+        nextTransition: status.openEnded ? 'None: paused indefinitely' : wake ? `${wake}, resumes` : '—',
         showStart: true,
-        startTitle: 'START IT NOW FOR',
-        startNote: 'Ready in about three minutes from cold. It parks itself again when the window ends.',
-        // Parked by a park window rather than by the schedule.
+        startTitle: 'RESUME IT NOW FOR',
+        startNote: 'Ready in about three minutes from cold. It pauses itself again when the window ends.',
+        // Paused by a pause window rather than by the schedule.
         showScheduleLink: !!status.forceDowntime,
-        actionLabel: 'START',
+        actionLabel: 'RESUME',
         actionBg: '#00A2B3',
         primary: 'start'
     });

@@ -70,11 +70,11 @@ export async function fakeArgo(page: Page, cluster: StatusInput, opts?: FakeOpti
             if (opts.actionDelayMs) await new Promise(r => setTimeout(r, opts.actionDelayMs));
             if (!opts.noop) {
                 const a = (c.annotations = c.annotations || {});
-                if (body.action === 'start') {
+                if (body.action === 'resume') {
                     a[FU] = windowFor(params, state.now);
                     delete a[FD];
                 }
-                if (body.action === 'park') {
+                if (body.action === 'pause') {
                     delete a[FU];
                     a[FD] = params.duration === 'open' ? 'true' : windowFor(params, state.now);
                 }

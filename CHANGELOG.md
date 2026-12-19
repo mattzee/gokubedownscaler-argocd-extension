@@ -3,6 +3,30 @@
 Each release's notes on GitHub are its section below. A release candidate
 (`v0.2.0-rc.1`) uses the section of the version it leads to (`v0.2.0`).
 
+## Unreleased
+
+Parking is now called pause, and the thing paused is called a namespace.
+
+### Breaking
+
+- **The actions are renamed.** `park` is now `pause` and `start` is now
+  `resume`; `clear` is unchanged. Argo CD RBAC grants change with them, to
+  `action//Namespace/pause` and `action//Namespace/resume`: update your policy
+  (see `examples/values-rbac.yaml`) and the actions in argocd-cm (regenerate
+  from `examples/values-parking-actions.yaml`) in the same rollout.
+
+### Changed
+
+- **The opt-in annotation is `namespace-pause/enabled`.** The old name,
+  `environment-parking/enabled`, is still read for one release, so annotated
+  namespaces keep working; move them to the new name before the next one.
+- **The UI says Pause and Resume.** The status panel item is PAUSE, the app view
+  is Pause, and the states read Paused, Pausing and Resuming. The flyout has no
+  title bar of its own, as Argo CD's panels have none, and names the namespace
+  at the top. Paused uses `fa-pause-circle`, Argo CD's own Suspended glyph.
+- The repository name, the extension's registration id and its
+  `X-Argo-Extension: parking` header are unchanged.
+
 ## v0.2.0
 
 The extension is rebuilt in TypeScript, parking gains choices and an

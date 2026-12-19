@@ -12,7 +12,7 @@ metadata:
   {{- end }}
   annotations:
     {{- if .Values.enabled }}
-    environment-parking/enabled: "true"
+    namespace-pause/enabled: "true"
     {{- end }}
     downscaler/uptime: {{ .Values.uptime | quote }}
     argocd.argoproj.io/sync-options: Prune=false,Delete=false

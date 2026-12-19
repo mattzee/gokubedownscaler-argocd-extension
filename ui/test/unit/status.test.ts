@@ -2,7 +2,7 @@ import {describe, expect, test} from 'vitest';
 import {deriveStatus, deriveTransition, type StatusInput} from '../../src/core/status';
 import {ANN, fixtures, HOUR, JAN_NOW, JUL_NOW, MIN, span} from '../fixtures';
 
-const status = (cluster: StatusInput) => deriveStatus({application: 'demo', namespace: 'demo-parking', ...cluster});
+const status = (cluster: StatusInput) => deriveStatus({application: 'demo', namespace: 'team-a-dev', ...cluster});
 
 describe('deriveTransition', () => {
     const ready = {kind: 'Deployment', name: 'web', desired: 2, ready: 2};
@@ -64,6 +64,11 @@ describe('deriveStatus', () => {
         const s = status({now: JUL_NOW, annotations: {...fixtures.parked.annotations, [ANN.fd]: 'true'}});
         expect(s).toMatchObject({state: 'parked', openEnded: true, nextWake: ''});
         expect(s.warnings).toEqual([]);
+    });
+
+    test('the opt-in under its old name, environment-parking/enabled, still enables pause', () => {
+        const s = status({now: JUL_NOW, annotations: {[ANN.enabledLegacy]: 'true', [ANN.uptime]: fixtures.parked.annotations![ANN.uptime]}});
+        expect(s).toMatchObject({enabled: true, state: 'parked'});
     });
 
     test('not enabled, and a Namespace Argo does not track', () => {

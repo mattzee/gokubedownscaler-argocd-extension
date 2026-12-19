@@ -1,7 +1,7 @@
 {
   "name": "parking-rig-e2e",
   "private": true,
-  "description": "Park and start by clicking the extension in the rig's Argo CD, checking the real pods",
+  "description": "Pause and resume by clicking the extension in the rig's Argo CD, checking the real pods",
   "scripts": {
     "test": "playwright test"
   },

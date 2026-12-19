@@ -5,7 +5,7 @@
 import type {Application, KubeObject, ResourceNode} from '../src/types/argo';
 import type {StatusInput} from '../src/core/status';
 
-export const NS = 'demo-parking';
+export const NS = 'team-a-dev';
 export const UPTIME = 'Mon-Fri 08:00-20:00 Pacific/Auckland';
 
 // Fixed instants, so times and DST abbreviations are deterministic.
@@ -20,7 +20,8 @@ export const iso = (ms: number) => new Date(ms).toISOString().replace('.000Z', '
 export const span = (from: number, to: number) => `${iso(from)} - ${iso(to)}`;
 
 export const ANN = {
-    enabled: 'environment-parking/enabled',
+    enabled: 'namespace-pause/enabled',
+    enabledLegacy: 'environment-parking/enabled',
     uptime: 'downscaler/uptime',
     fu: 'downscaler/force-uptime',
     fd: 'downscaler/force-downtime',

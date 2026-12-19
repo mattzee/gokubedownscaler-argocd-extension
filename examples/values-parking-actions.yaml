@@ -3,52 +3,55 @@ configs:
   cm:
     resource.customizations.actions.Namespace: |
       discovery.lua: |
-        -- Parking actions on a Namespace. Shown only where parking is enabled, so a
+        -- Pause actions on a Namespace. Shown only where pause is enabled, so a
         -- namespace that has not opted in has no buttons (F1). Argo RBAC decides who
-        -- may run them: action//Namespace/start, action//Namespace/park,
+        -- may run them: action//Namespace/resume, action//Namespace/pause,
         -- action//Namespace/clear.
         local actions = {}
         local ann = obj.metadata.annotations or {}
-        local enabled = ann["environment-parking/enabled"] == "true"
+        -- environment-parking/enabled: the opt-in's old name, read for one release.
+        local enabled = ann["namespace-pause/enabled"] == "true" or ann["environment-parking/enabled"] == "true"
         local hasWindow = ann["downscaler/force-uptime"] ~= nil or ann["downscaler/force-downtime"] ~= nil
         
-        actions["start"] = {
-          ["displayName"] = "Start (on demand)",
+        actions["resume"] = {
+          ["displayName"] = "Resume (on demand)",
           ["iconClass"] = "fa fa-fw fa-clock",
           ["disabled"] = not enabled,
           -- duration: 1h | 2h | 4h | 8h, or until: whole Unix seconds (one of the two)
           ["params"] = { { ["name"] = "duration" }, { ["name"] = "until" } },
         }
-        actions["park"] = {
-          ["displayName"] = "Park now",
-          ["iconClass"] = "fa fa-fw fa-moon",
+        actions["pause"] = {
+          ["displayName"] = "Pause now",
+          ["iconClass"] = "fa fa-fw fa-pause-circle",
           ["disabled"] = not enabled,
-          -- duration preset, "open" (until someone starts it), or until: whole Unix
+          -- duration preset, "open" (until someone resumes it), or until: whole Unix
           -- seconds (the UI sends the next wake)
           ["params"] = { { ["name"] = "duration" }, { ["name"] = "until" } },
         }
         actions["clear"] = {
-          ["displayName"] = "Clear on-demand window",
+          ["displayName"] = "Clear pause or resume window",
           ["iconClass"] = "fa fa-fw fa-eraser",
           ["disabled"] = not enabled or not hasWindow,
         }
         return actions
       definitions:
-      - name: start
+      - name: resume
         action.lua: |
-          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- Shared by resume, pause and clear: refuse a namespace that has not opted in.
           -- discovery.lua marks the actions disabled there, but Argo CD does not check
           -- `disabled` when an action runs through the API or CLI, so anyone with the
           -- RBAC grant could otherwise run them on any Namespace in the Application.
+          -- environment-parking/enabled is the old name of the opt-in, still read for one
+          -- release so namespaces annotated before the rename keep working.
           do
             local ann = obj.metadata.annotations
-            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
-              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
+              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
             end
           end
-          -- Shared by start and park: an absolute downscaler timespan "<now> - <end>"
+          -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
           -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
-          -- Presets only; a free-form duration would let a typo park something for a
+          -- Presets only; a free-form duration would let a typo pause something for a
           -- year. os.time/os.date are the only os functions the sandbox exposes.
           --
           -- Why the date is formatted by hand: Argo's sandboxed os.date drops the "!"
@@ -90,7 +93,7 @@ configs:
           
           -- An explicit end, as whole Unix seconds. The UI uses it for what the Lua cannot
           -- work out itself because the sandbox has no timezone data: "end of day" in the
-          -- schedule's zone for start, and "until the schedule next wakes it" for park.
+          -- schedule's zone for resume, and "until the schedule next wakes it" for pause.
           -- Bounded by maxSecs so a bad value cannot hold a namespace for a month.
           local function windowUntil(untilParam, maxSecs)
             local n = tonumber(untilParam)
@@ -118,30 +121,32 @@ configs:
             if given(u) then return windowUntil(u, maxSecs) end
             return window(d)
           end
-          -- Start: one patch that sets an absolute force-uptime and removes
+          -- Resume: one patch that sets an absolute force-uptime and removes
           -- force-downtime, so the two keys are never both present (V5). Extending is
-          -- running start again: the end is recomputed from now (F3).
+          -- running resume again: the end is recomputed from now (F3).
           -- duration is a preset (1h, 2h, 4h, 8h); until is an explicit end the UI works
           -- out for "End of day" in the schedule's zone, capped at 26h (a DST day is 25h).
           obj.metadata.annotations = obj.metadata.annotations or {}
           obj.metadata.annotations["downscaler/force-uptime"] = windowFrom(actionParams, 26 * 3600)
           obj.metadata.annotations["downscaler/force-downtime"] = nil
           return obj
-      - name: park
+      - name: pause
         action.lua: |
-          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- Shared by resume, pause and clear: refuse a namespace that has not opted in.
           -- discovery.lua marks the actions disabled there, but Argo CD does not check
           -- `disabled` when an action runs through the API or CLI, so anyone with the
           -- RBAC grant could otherwise run them on any Namespace in the Application.
+          -- environment-parking/enabled is the old name of the opt-in, still read for one
+          -- release so namespaces annotated before the rename keep working.
           do
             local ann = obj.metadata.annotations
-            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
-              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
+              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
             end
           end
-          -- Shared by start and park: an absolute downscaler timespan "<now> - <end>"
+          -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
           -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
-          -- Presets only; a free-form duration would let a typo park something for a
+          -- Presets only; a free-form duration would let a typo pause something for a
           -- year. os.time/os.date are the only os functions the sandbox exposes.
           --
           -- Why the date is formatted by hand: Argo's sandboxed os.date drops the "!"
@@ -183,7 +188,7 @@ configs:
           
           -- An explicit end, as whole Unix seconds. The UI uses it for what the Lua cannot
           -- work out itself because the sandbox has no timezone data: "end of day" in the
-          -- schedule's zone for start, and "until the schedule next wakes it" for park.
+          -- schedule's zone for resume, and "until the schedule next wakes it" for pause.
           -- Bounded by maxSecs so a bad value cannot hold a namespace for a month.
           local function windowUntil(untilParam, maxSecs)
             local n = tonumber(untilParam)
@@ -211,11 +216,11 @@ configs:
             if given(u) then return windowUntil(u, maxSecs) end
             return window(d)
           end
-          -- Park now: clear force-uptime, and hold the namespace down with force-downtime,
+          -- Pause now: clear force-uptime, and hold the namespace down with force-downtime,
           -- in one patch so the two keys are never both present.
           -- A bounded window by default: until = the schedule's next wake (the UI works
-          -- it out), or a duration preset, capped at 14 days. duration "open" parks it
-          -- until someone starts it or sends it back to the schedule: force-downtime
+          -- it out), or a duration preset, capped at 14 days. duration "open" pauses it
+          -- until someone resumes it or sends it back to the schedule: force-downtime
           -- "true", which the downscaler keeps until the annotation is removed.
           obj.metadata.annotations = obj.metadata.annotations or {}
           local value
@@ -232,14 +237,16 @@ configs:
           return obj
       - name: clear
         action.lua: |
-          -- Shared by start, park and clear: refuse a namespace that has not opted in.
+          -- Shared by resume, pause and clear: refuse a namespace that has not opted in.
           -- discovery.lua marks the actions disabled there, but Argo CD does not check
           -- `disabled` when an action runs through the API or CLI, so anyone with the
           -- RBAC grant could otherwise run them on any Namespace in the Application.
+          -- environment-parking/enabled is the old name of the opt-in, still read for one
+          -- release so namespaces annotated before the rename keep working.
           do
             local ann = obj.metadata.annotations
-            if ann == nil or ann["environment-parking/enabled"] ~= "true" then
-              error("parking is not enabled on this namespace: it needs the annotation environment-parking/enabled: \"true\"", 0)
+            if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
+              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
             end
           end
           -- Clear: remove both force keys and hand the namespace back to its schedule.

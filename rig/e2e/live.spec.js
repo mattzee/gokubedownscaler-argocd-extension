@@ -31,14 +31,14 @@ function clearWindows() {
   kubectl("annotate", "ns", NS, "downscaler/force-downtime-", "downscaler/force-uptime-", "--overwrite");
 }
 
-// The status-panel item is a button whose text is "PARKING <state> <detail>".
+// The status-panel item is a button whose text is "PAUSE <state> <detail>".
 async function openApp(page) {
   // Docker Desktop's LoadBalancer drops the first connection after a quiet spell.
   for (let i = 1; ; i++) {
     try { await page.goto(`${ARGO}/applications/argocd/${APP}`); break; }
     catch (e) { if (i >= 5) throw e; console.log(`  [ui] page load failed (${e.message.split("\n")[0]}), retry ${i}`); await page.waitForTimeout(2_000); }
   }
-  const status = page.getByRole("button", { name: /^PARKING\b/ });
+  const status = page.getByRole("button", { name: /^PAUSE\b/ });
   await expect(status).toBeVisible({ timeout: 60_000 });
   console.log(`  [ui] status panel: "${(await status.innerText()).replace(/\s+/g, " ").trim()}"`);
   return status;
@@ -59,35 +59,35 @@ test.setTimeout(20 * 60_000);
 test.beforeAll(() => clearWindows());
 test.afterAll(() => clearWindows());
 
-test("park then start the environment by clicking the extension in Argo CD", async ({ page }) => {
+test("pause then resume the namespace by clicking the extension in Argo CD", async ({ page }) => {
   await test.step("environment is up before the test", async () => {
     await until("all pods ready", () => { const p = pods(); return { ok: p.ready >= WANT_UP, ready: p.ready, total: p.total }; }, 10 * 60_000);
   });
 
   let status;
-  await test.step("the PARKING panel shows Running", async () => {
+  await test.step("the PAUSE panel shows Running", async () => {
     status = await openApp(page);
     await expect(status).toContainText(/Running/);
     await page.screenshot({ path: "test-results/live-1-running.png" });
   });
 
-  await test.step("click PARK in the flyout", async () => {
-    await clickAction(page, status, /^PARK (FOR|UNTIL|INDEFINITELY)/);
-    await expect(page.getByText(/park window written/i)).toBeVisible({ timeout: 30_000 });
+  await test.step("click PAUSE in the flyout", async () => {
+    await clickAction(page, status, /^PAUSE (FOR|UNTIL|INDEFINITELY)/);
+    await expect(page.getByText(/pause window written/i)).toBeVisible({ timeout: 30_000 });
   });
 
   await test.step("the downscaler drains every pod, data tier included", async () => {
     await until("no pods left", () => { const p = pods(); return { ok: p.total === 0, total: p.total, left: p.names }; }, 8 * 60_000);
   });
 
-  await test.step("the PARKING panel shows Parked", async () => {
+  await test.step("the PAUSE panel shows Paused", async () => {
     status = await openApp(page);
-    await expect(status).toContainText(/Parked/, { timeout: 60_000 });
-    await page.screenshot({ path: "test-results/live-2-parked.png" });
+    await expect(status).toContainText(/Paused/, { timeout: 60_000 });
+    await page.screenshot({ path: "test-results/live-2-paused.png" });
   });
 
-  await test.step("click START in the flyout", async () => {
-    await clickAction(page, status, /^START/);
+  await test.step("click RESUME in the flyout", async () => {
+    await clickAction(page, status, /^RESUME/);
     await expect(page.getByText(/window written/i)).toBeVisible({ timeout: 30_000 });
   });
 
@@ -95,7 +95,7 @@ test("park then start the environment by clicking the extension in Argo CD", asy
     await until("all pods ready", () => { const p = pods(); return { ok: p.ready >= WANT_UP, ready: p.ready, total: p.total }; }, 10 * 60_000);
   });
 
-  await test.step("the PARKING panel shows Running again", async () => {
+  await test.step("the PAUSE panel shows Running again", async () => {
     status = await openApp(page);
     await expect(status).toContainText(/Running/, { timeout: 60_000 });
     await page.screenshot({ path: "test-results/live-3-running-again.png" });

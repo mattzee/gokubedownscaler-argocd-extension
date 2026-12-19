@@ -3,6 +3,6 @@ kind: Namespace
 metadata:
   name: enabled-pinned
   annotations:
-    environment-parking/enabled: "true"
+    namespace-pause/enabled: "true"
     downscaler/uptime: "Mon-Fri 07:00-19:00 Pacific/Auckland"
     downscaler/force-uptime: "true"

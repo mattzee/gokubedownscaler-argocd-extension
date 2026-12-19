@@ -1,16 +1,16 @@
-# argo-cd Helm chart values: who may run the parking actions. The actions are
+# argo-cd Helm chart values: who may run the pause actions. The actions are
 # Argo CD resource actions on the Namespace, so ordinary Argo CD RBAC applies
 # and every run is recorded as a ResourceActionRan event on the Application.
-# Viewing the parking state needs only `get` on the Application.
+# Viewing the pause state needs only `get` on the Application.
 #
-# Scope the grants to the projects whose environments may be parked. This
+# Scope the grants to the projects whose namespaces may be paused. This
 # example allows the Applications in a project named "dev"; replace dev/* with
 # your own project pattern. Then bind the role to a group from your SSO.
 configs:
   rbac:
     policy.csv: |
-      p, role:parking, applications, get, dev/*, allow
-      p, role:parking, applications, action//Namespace/start, dev/*, allow
-      p, role:parking, applications, action//Namespace/park, dev/*, allow
-      p, role:parking, applications, action//Namespace/clear, dev/*, allow
-      # g, <your-sso-group>, role:parking
+      p, role:namespace-pause, applications, get, dev/*, allow
+      p, role:namespace-pause, applications, action//Namespace/resume, dev/*, allow
+      p, role:namespace-pause, applications, action//Namespace/pause, dev/*, allow
+      p, role:namespace-pause, applications, action//Namespace/clear, dev/*, allow
+      # g, <your-sso-group>, role:namespace-pause

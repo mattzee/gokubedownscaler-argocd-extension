@@ -1,26 +1,25 @@
 # argocd-extension-parking
 
-An Argo CD UI extension for parking non-production environments: scaling a
-namespace's workloads down when nobody is using it, and starting it again on
-demand, with [GoKubeDownscaler](https://github.com/caas-team/GoKubeDownscaler)
+An Argo CD UI extension for pausing non-production namespaces: scaling a
+namespace's workloads down when nobody is using it, and resuming it on demand, with [GoKubeDownscaler](https://github.com/caas-team/GoKubeDownscaler)
 doing the scaling.
 
-People see whether an environment is up, parked, starting or parking, when it
-next changes, and can start or park it from the Application page. Every change
+People see whether a namespace is running, paused, resuming or pausing, when it
+next changes, and can resume or pause it from the Application page. Every change
 goes through Argo CD resource actions, so Argo CD RBAC decides who may do it and
 each change is recorded as an event on the Application.
 
 ## How it works
 
-Parking is driven by annotations on the environment's Namespace, which
+Pause is driven by annotations on the Namespace, which
 GoKubeDownscaler reads:
 
 | Annotation | Meaning |
 | --- | --- |
-| `environment-parking/enabled: "true"` | Show parking for this namespace and allow the actions |
+| `namespace-pause/enabled: "true"` | Show pause for this namespace and allow the actions. The old name, `environment-parking/enabled`, is still read for one release |
 | `downscaler/uptime` | The schedule, e.g. `Mon-Fri 07:00-19:00 Europe/London` |
-| `downscaler/force-uptime` | Keep it up until a time (set by **Start**) |
-| `downscaler/force-downtime` | Keep it down until a time (set by **Park**) |
+| `downscaler/force-uptime` | Keep it up until a time (set by **Resume**) |
+| `downscaler/force-downtime` | Keep it down until a time (set by **Pause**) |
 
 The extension has no backend. It reads the Namespace, workloads and pods
 through Argo CD's API and writes through three resource actions on the
@@ -28,8 +27,8 @@ Namespace, defined in Lua:
 
 | Action | Effect |
 | --- | --- |
-| `start` | Sets `force-uptime` to now until a preset (1h, 2h, 4h, 8h) or a time up to 26h ahead, and removes `force-downtime` |
-| `park` | Sets `force-downtime` to now until a preset or a time up to 14 days ahead, and removes `force-uptime` |
+| `resume` | Sets `force-uptime` to now until a preset (1h, 2h, 4h, 8h) or a time up to 26h ahead, and removes `force-downtime` |
+| `pause` | Sets `force-downtime` to now until a preset or a time up to 14 days ahead, and removes `force-uptime` |
 | `clear` | Removes both, handing the namespace back to its schedule |
 
 Windows are absolute UTC timespans, so they end on their own: an expired window
@@ -37,9 +36,12 @@ counts as unset and the schedule applies again.
 
 In the UI it adds:
 
-- a **Parking** item in the Application status panel, with a flyout to start,
-  park or hand back to the schedule;
-- a **Parking** view on the Application.
+- a **Pause** item in the Application status panel, with a flyout to resume,
+  pause or hand back to the schedule;
+- a **Pause** view on the Application.
+
+The repository name, the extension's registration id and its
+`X-Argo-Extension: parking` header keep the old name for now.
 
 ## Compatibility
 
@@ -68,7 +70,7 @@ layer these onto your values:
    chart's extension installer downloads a release tarball and checks its
    checksum (`extension.tar`, `extension_checksums.txt`).
 2. [`examples/values-parking-actions.yaml`](examples/values-parking-actions.yaml):
-   the `start`, `park` and `clear` actions, generated from [`actions/`](actions).
+   the `resume`, `pause` and `clear` actions, generated from [`actions/`](actions).
 3. [`examples/values-rbac.yaml`](examples/values-rbac.yaml): who may run them.
 
 Then annotate a namespace:
@@ -79,7 +81,7 @@ kind: Namespace
 metadata:
   name: my-env
   annotations:
-    environment-parking/enabled: "true"
+    namespace-pause/enabled: "true"
     downscaler/uptime: "Mon-Fri 07:00-19:00 Europe/London"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 ```

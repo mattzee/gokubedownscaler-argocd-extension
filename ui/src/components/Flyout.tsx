@@ -29,7 +29,7 @@ function ScheduleRow({k, v, last}: {k: string; v: string; last?: boolean}) {
 export function Flyout({application}: FlyoutProps) {
     const {status, error, busy, notice, act} = useParking(application);
     const [chosen, setChosen] = React.useState('2h');
-    // How park should end; until chosen, the phase's default.
+    // How pause should end; until chosen, the phase's default.
     const [parkChoice, setParkChoice] = React.useState<string | null>(null);
 
     if (!status) {
@@ -39,12 +39,12 @@ export function Flyout({application}: FlyoutProps) {
     const park = parkChoice && p.parkOptions.includes(parkChoice) ? parkChoice : p.parkDefault;
     const parkLabel = (choice: string) =>
         (choice === UNTIL_WAKE
-            ? 'PARK UNTIL IT WAKES'
+            ? `PAUSE ${p.untilLabel || 'until the schedule resumes it'}`
             : choice === INDEFINITELY
-              ? 'PARK INDEFINITELY'
+              ? 'PAUSE INDEFINITELY'
               : choice === 'End of day'
-                ? 'PARK UNTIL END OF DAY'
-                : `PARK FOR ${choice}`
+                ? 'PAUSE UNTIL END OF DAY'
+                : `PAUSE FOR ${choice}`
         ).toUpperCase();
 
     const runPrimary = () => {
@@ -54,6 +54,8 @@ export function Flyout({application}: FlyoutProps) {
         else if (p.primary === 'clear') act(doClear, 'clear');
     };
 
+    // The until-resume choice reads as the time it ends; the others as they are.
+    const pillText = (label: string) => (label === UNTIL_WAKE && p.untilLabel ? p.untilLabel : label);
     const presetPill = (label: string, selected: string, select: (label: string) => void) => {
         const active = label === selected;
         return (
@@ -61,19 +63,25 @@ export function Flyout({application}: FlyoutProps) {
                 key={label}
                 {...interactive(() => select(label), {role: 'radio', selected: active})}
                 style={{
+                    // Sized to the label, not stretched across the row, so a long
+                    // choice keeps its padding and the short ones stay compact.
                     cursor: 'pointer',
-                    flex: label.length > 3 ? 1.6 : 1,
+                    flex: '0 0 auto',
+                    minWidth: '48px',
+                    padding: '0 14px',
+                    boxSizing: 'border-box',
+                    whiteSpace: 'nowrap',
                     textAlign: 'center',
-                    fontSize: '14px',
+                    fontSize: '13px',
                     fontWeight: 500,
-                    lineHeight: '38px',
-                    borderRadius: '20px',
+                    lineHeight: '32px',
+                    borderRadius: '16px',
                     transition: 'all .15s',
                     color: active ? '#fff' : '#00A2B3',
                     background: active ? '#00A2B3' : 'transparent',
                     boxShadow: active ? 'none' : 'inset 0 0 0 1px #1FBDD0'
                 }}>
-                {label}
+                {pillText(label)}
             </div>
         );
     };
@@ -90,19 +98,6 @@ export function Flyout({application}: FlyoutProps) {
                 height: '100%',
                 color: '#434C57'
             }}>
-            {/* header */}
-            <div
-                style={{
-                    height: '56px',
-                    padding: '0 30px',
-                    background: '#EDF1F3',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexShrink: 0
-                }}>
-                <div style={{fontSize: '15px', fontWeight: 600, letterSpacing: '.03em', color: '#495763'}}>ENVIRONMENT PARKING</div>
-            </div>
             {/* body */}
             <div
                 style={{
@@ -114,17 +109,15 @@ export function Flyout({application}: FlyoutProps) {
                     gap: '26px'
                 }}>
                 <NoticeBanner notice={notice} />
-                {/* headline */}
+                {/* headline. No title bar: Argo CD's sliding panel has none, so the
+                    section label names the extension and the namespace. */}
                 <div>
+                    <div style={sectionTitle}>PAUSE · NAMESPACE {status.namespace}</div>
                     <div style={{display: 'flex', alignItems: 'baseline', gap: '11px'}}>
                         {glyph(p.icon, p.color, {fontSize: '22px'})}
                         <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
                     </div>
                     <div style={{fontSize: '14px', color: '#495763', marginTop: '9px', lineHeight: 1.5}}>{p.detail}</div>
-                    <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '5px'}}>
-                        {'Namespace '}
-                        <span style={{color: '#495763', fontWeight: 500}}>{status.namespace}</span>
-                    </div>
                     {p.showParkLink && (
                         <div style={{marginTop: '11px'}}>
                             <a
@@ -136,7 +129,7 @@ export function Flyout({application}: FlyoutProps) {
                                     opacity: busy ? 0.6 : 1
                                 }}
                                 {...interactive(busy ? null : () => act((a, s) => doPark(a, s, p.parkDefault === UNTIL_WAKE ? 'wake' : DUR_CODE[chosen] || '1h'), 'park'))}>
-                                {p.parkDefault === UNTIL_WAKE ? 'Park it now instead ›' : `Park for ${chosen} instead ›`}
+                                {p.parkDefault === UNTIL_WAKE ? 'Pause it now instead ›' : `Pause for ${chosen} instead ›`}
                             </a>
                         </div>
                     )}
@@ -188,19 +181,19 @@ export function Flyout({application}: FlyoutProps) {
                         </div>
                     </div>
                 )}
-                {/* start / extend presets */}
+                {/* resume / extend presets */}
                 {p.showStart && (
                     <div>
                         <div style={sectionTitle}>{p.startTitle}</div>
-                        <div style={{display: 'flex', gap: '9px'}}>{DURATIONS.map(d => presetPill(d, chosen, setChosen))}</div>
+                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(d => presetPill(d, chosen, setChosen))}</div>
                         <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.startNote}</div>
                     </div>
                 )}
-                {/* how park should end */}
+                {/* how pause should end */}
                 {p.parkOptions.length > 0 && (
                     <div>
-                        <div style={sectionTitle}>PARK</div>
-                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '9px'}}>{p.parkOptions.map(o => presetPill(o, park, setParkChoice))}</div>
+                        <div style={sectionTitle}>PAUSE FOR</div>
+                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{p.parkOptions.map(o => presetPill(o, park, setParkChoice))}</div>
                         <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.parkNote}</div>
                     </div>
                 )}

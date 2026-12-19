@@ -5,12 +5,12 @@ import type {Application, ApplicationTree, KubeObject} from '../types/argo';
 //   read   GET  /api/v1/applications/{app}/resource       the Namespace, each workload
 //          GET  /api/v1/applications/{app}/resource-tree  pods
 //   write  POST /api/v1/applications/{app}/resource/actions/v2
-//          start | park | clear on the Namespace (Lua in argocd-cm; RBAC
+//          resume | pause | clear on the Namespace (Lua in argocd-cm; RBAC
 //          action//Namespace/<action>)
 // The Namespace has to be declared in the Application's Git source: Argo only
 // reads or acts on resources that are nodes in the Application's tree.
 const API = '/api/v1';
-// Marks our calls apart from the Argo UI's own, in server logs and in tests.
+// The extension's id, kept through the pause rename. Marks our calls apart from the Argo UI's own, in server logs and in tests.
 const EXT_HEADER = {'X-Argo-Extension': 'parking'};
 
 // status: the HTTP status Argo CD answered with. timeout: no answer at all.

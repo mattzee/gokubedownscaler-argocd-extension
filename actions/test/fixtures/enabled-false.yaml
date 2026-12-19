@@ -3,5 +3,5 @@ kind: Namespace
 metadata:
   name: enabled-false
   annotations:
-    environment-parking/enabled: "false"
+    namespace-pause/enabled: "false"
     downscaler/uptime: "Mon-Fri 07:00-19:00 Pacific/Auckland"

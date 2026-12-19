@@ -3,6 +3,6 @@ kind: Namespace
 metadata:
   name: enabled-false-force-uptime
   annotations:
-    environment-parking/enabled: "false"
+    namespace-pause/enabled: "false"
     downscaler/uptime: "Mon-Fri 07:00-19:00 Pacific/Auckland"
     downscaler/force-uptime: "2026-01-01T00:00:00Z - 2099-12-31T00:00:00Z"

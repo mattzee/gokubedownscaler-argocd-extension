@@ -32,7 +32,7 @@ export function interactive(onClick: ((ev: React.SyntheticEvent) => void) | null
     return props;
 }
 
-// Inject the spin keyframes once, so the Parking and Starting glyphs turn.
+// Inject the spin keyframes once, so the Pausing and Resuming glyphs turn.
 //
 // .parking-spin is ours, not Font Awesome's fa-spin: FA 6 switches fa-spin off
 // under prefers-reduced-motion, which froze the glyph for anyone with that
@@ -88,7 +88,7 @@ export function NoticeBanner({notice}: {notice: Notice | null}) {
     );
 }
 
-// The PARKING label: a copy of Argo's own sectionLabel() inline style
+// The PAUSE label: a copy of Argo's own sectionLabel() inline style
 // (application-status-panel.tsx): 12px / 600 / gray-6 / min-height 18px. One
 // definition, so the loaded, loading and error states can never disagree.
 export function PanelLabel() {
@@ -102,7 +102,7 @@ export function PanelLabel() {
                 color: 'rgb(109,127,139)',
                 minHeight: '18px'
             }}>
-            PARKING
+            PAUSE
             <span style={{marginLeft: '5px'}}>
                 <span style={{fontSize: 'smaller'}}>
                     <i className='fa fa-question-circle help-tip' />

@@ -1,4 +1,4 @@
-import {ANN} from '../core/annotations';
+import {pauseEnabled} from '../core/annotations';
 import {parkPlan} from '../core/plan';
 import {deriveStatus, type ParkingStatus} from '../core/status';
 import {endOfDay, viewerZone} from '../core/time';
@@ -20,7 +20,7 @@ export async function getStatus(app: Application): Promise<ParkingStatus> {
         throw err;
     }
     const annotations = (nsObj.metadata && nsObj.metadata.annotations) || {};
-    if (annotations[ANN.enabled] !== 'true') {
+    if (!pauseEnabled(annotations)) {
         return deriveStatus({application: name, namespace: ns, annotations});
     }
     const tree = await getTree(app).catch(() => ({nodes: []}));
@@ -44,12 +44,12 @@ function presetParams(status: Partial<ParkingStatus> | null | undefined, code: s
 }
 
 export function doStart(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string): Promise<ParkingStatus> {
-    return runAction(app, 'start', presetParams(status, code)).then(() => getStatus(app));
+    return runAction(app, 'resume', presetParams(status, code)).then(() => getStatus(app));
 }
 
-// Park until the schedule next wakes the namespace ("wake"), for a preset, or
-// until someone starts it ("open"). With no wake ahead, "wake" falls back to
-// the preset given, else 1h: park writes an unbounded window only when "open"
+// Pause until the schedule next resumes the namespace ("wake"), for a preset, or
+// until someone resumes it ("open"). With no resume ahead, "wake" falls back to
+// the preset given, else 1h: pause writes an unbounded window only when "open"
 // was chosen.
 export function doPark(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string, fallback?: string): Promise<ParkingStatus> {
     let params: ActionParams;
@@ -61,14 +61,14 @@ export function doPark(app: Application, status: Partial<ParkingStatus> | null |
     } else {
         params = presetParams(status, code);
     }
-    return runAction(app, 'park', params).then(() => getStatus(app));
+    return runAction(app, 'pause', params).then(() => getStatus(app));
 }
 
 export const doClear = (app: Application): Promise<ParkingStatus> => runAction(app, 'clear').then(() => getStatus(app));
 
-// Synchronous, and only the Application to go on. Parking needs the Namespace
+// Synchronous, and only the Application to go on. Pause needs the Namespace
 // declared in the Application (it is the resource the actions run on), so offer
-// the view only when it is in status.resources. Whether parking is enabled on it
+// the view only when it is in status.resources. Whether pause is enabled on it
 // is a live read; AppView handles that.
 export function shouldDisplay(app: Application | null | undefined): boolean {
     const ns = destNamespace(app);

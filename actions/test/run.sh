@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline tests for the Namespace parking actions (start / park / clear).
+# Offline tests for the Namespace pause actions (resume / pause / clear).
 #
 # Runs the same Lua that argocd-server runs, through the argocd CLI's offline
 # evaluator, against the fixture namespaces in fixtures/. No cluster, no kube
@@ -10,13 +10,14 @@
 #
 # What is covered:
 #   discovery  - which actions show, and whether they are greyed out, per fixture
-#   start/park - absolute UTC window "<now> - <now+duration>", the other force
+#   resume/pause - absolute UTC window "<now> - <now+duration>", the other force
 #                key removed in the same patch, presets only
-#   until      - an explicit end in whole Unix seconds, bounded (26h start, 14d park)
+#   until      - an explicit end in whole Unix seconds, bounded (26h resume, 14d pause)
 #   clear      - both force keys removed, pinned "true" included
-#   open       - park duration=open writes force-downtime "true" (an open-ended
-#                park); start rejects it
-#   opt-in     - every action refuses a namespace without environment-parking/enabled: "true"
+#   open       - pause duration=open writes force-downtime "true" (an open-ended
+#                pause); resume rejects it
+#   opt-in     - every action refuses a namespace without namespace-pause/enabled: "true"
+#                (or the old environment-parking/enabled, still read for one release)
 #   utc()      - fixed-epoch formatting, run when a lua interpreter is present
 #                (brew install lua); the run-action cases only see "now"
 set -uo pipefail
@@ -43,15 +44,16 @@ expect_actions() { # fixture, expected "name disabled" lines (sorted)
   local got; got=$(list_actions "$1" | tail -n +2 | awk '{print $1, $2}' | sort)
   if [ "$got" = "$2" ]; then ok "$1: $(echo "$2" | tr '\n' ';')"; else bad "$1" "got: $(echo "$got" | tr '\n' ';')"; fi
 }
-expect_actions enabled-clean          $'clear true\npark false\nstart false'   # nothing to clear yet
-expect_actions enabled-force-uptime   $'clear false\npark false\nstart false'
-expect_actions enabled-force-downtime $'clear false\npark false\nstart false'
-expect_actions enabled-pinned         $'clear false\npark false\nstart false'  # break-glass for a pinned "true"
-expect_actions not-enabled            $'clear true\npark true\nstart true'
-expect_actions enabled-false          $'clear true\npark true\nstart true'
-expect_actions no-annotations         $'clear true\npark true\nstart true'     # nil annotations must not error
+expect_actions enabled-clean          $'clear true\npause false\nresume false'   # nothing to clear yet
+expect_actions enabled-force-uptime   $'clear false\npause false\nresume false'
+expect_actions enabled-force-downtime $'clear false\npause false\nresume false'
+expect_actions enabled-pinned         $'clear false\npause false\nresume false'  # break-glass for a pinned "true"
+expect_actions not-enabled            $'clear true\npause true\nresume true'
+expect_actions enabled-false          $'clear true\npause true\nresume true'
+expect_actions enabled-legacy         $'clear true\npause false\nresume false'  # old opt-in name, read for one release
+expect_actions no-annotations         $'clear true\npause true\nresume true'     # nil annotations must not error
 
-# --- start / park windows ----------------------------------------------------
+# --- resume / pause windows ----------------------------------------------------
 # The diff prints "> <key>: <from> - <to>" for the added line and "< <key>: ..." for a removed one.
 window_of() { echo "$1" | sed -n "s/^>  *downscaler\/$2: \(.*\)$/\1/p"; }
 removed()   { echo "$1" | grep -q "^<  *downscaler/$2:"; }
@@ -75,19 +77,20 @@ check_window() { # action, key it sets, key it must remove, fixture, duration, s
   esac
 }
 
-echo "start"
-check_window start force-uptime force-downtime enabled-clean          1h 3600
-check_window start force-uptime force-downtime enabled-clean          2h 7200
-check_window start force-uptime force-downtime enabled-clean          4h 14400
-check_window start force-uptime force-downtime enabled-clean          8h 28800
-check_window start force-uptime force-downtime enabled-force-downtime 2h 7200
-check_window start force-uptime force-downtime enabled-force-uptime   1h 3600   # re-running start extends from now
+echo "resume"
+check_window resume force-uptime force-downtime enabled-clean          1h 3600
+check_window resume force-uptime force-downtime enabled-clean          2h 7200
+check_window resume force-uptime force-downtime enabled-clean          4h 14400
+check_window resume force-uptime force-downtime enabled-clean          8h 28800
+check_window resume force-uptime force-downtime enabled-force-downtime 2h 7200
+check_window resume force-uptime force-downtime enabled-force-uptime   1h 3600   # re-running resume extends from now
 
-echo "park"
-check_window park force-downtime force-uptime enabled-clean         1h 3600
-check_window park force-downtime force-uptime enabled-clean         8h 28800
-check_window park force-downtime force-uptime enabled-force-uptime  2h 7200
-check_window park force-downtime force-uptime enabled-pinned        1h 3600   # park beats a pinned "true"
+echo "pause"
+check_window pause force-downtime force-uptime enabled-legacy        1h 3600   # old opt-in name still works
+check_window pause force-downtime force-uptime enabled-clean         1h 3600
+check_window pause force-downtime force-uptime enabled-clean         8h 28800
+check_window pause force-downtime force-uptime enabled-force-uptime  2h 7200
+check_window pause force-downtime force-uptime enabled-pinned        1h 3600   # pause beats a pinned "true"
 
 # --- presets only ------------------------------------------------------------
 echo "duration validation"
@@ -96,13 +99,13 @@ reject() { # action, fixture, expected message fragment, params...
   if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "$3"; then ok "$1 rejects ${5:-<no duration>} ($3)"; else bad "$1 rejects ${5:-<no duration>}" "$out"; fi
 }
 for bad_dur in 9h 30m 1d 0h "" "2H" "2h " "1h,2h"; do
-  reject start enabled-clean "duration must be one of 1h, 2h, 4h, 8h" --param "duration=$bad_dur"
+  reject resume enabled-clean "duration must be one of 1h, 2h, 4h, 8h" --param "duration=$bad_dur"
 done
-reject start enabled-clean "got 'nil'"                     # no --param at all
-reject park  enabled-clean "duration must be one of" --param "duration=12h"
-reject start enabled-clean "got 'nil'" --param "durations=1h"   # misspelt param name is a missing param
+reject resume enabled-clean "got 'nil'"                     # no --param at all
+reject pause  enabled-clean "duration must be one of" --param "duration=12h"
+reject resume enabled-clean "got 'nil'" --param "durations=1h"   # misspelt param name is a missing param
 
-# --- until: an explicit end (End of day for start, the next wake for park) ---
+# --- until: an explicit end (End of day for resume, the next resume for pause) ---
 echo "until"
 check_until() { # action, key it sets, fixture, seconds ahead, extra params...
   local action=$1 sets=$2 fixture=$3 ahead=$4; shift 4
@@ -113,34 +116,34 @@ check_until() { # action, key it sets, fixture, seconds ahead, extra params...
   to=$(epoch "${win##* - }" 2>/dev/null)
   if [ "$to" = "$target" ]; then ok "$action until +${ahead}s on $fixture ends exactly there"; else bad "$action until +${ahead}s" "window '$win', want end $target: $out"; fi
 }
-check_until start force-uptime   enabled-clean        7200
-check_until start force-uptime   enabled-clean        90000                    # 25h: a DST day's end of day
-check_until start force-uptime   enabled-clean        3600 --param "duration="  # Argo's form sends the empty preset too
-check_until park  force-downtime enabled-force-uptime 216000                   # Fri evening to Mon morning
-check_until park  force-downtime enabled-clean        1209000                  # just under 14 days
+check_until resume force-uptime   enabled-clean        7200
+check_until resume force-uptime   enabled-clean        90000                    # 25h: a DST day's end of day
+check_until resume force-uptime   enabled-clean        3600 --param "duration="  # Argo's form sends the empty preset too
+check_until pause  force-downtime enabled-force-uptime 216000                   # Fri evening to Mon morning
+check_until pause  force-downtime enabled-clean        1209000                  # just under 14 days
 now=$(date -u +%s)
-reject start enabled-clean "at most 26h"           --param "until=$((now + 30 * 3600))"
-reject park  enabled-clean "at most 336h"          --param "until=$((now + 15 * 86400))"
-reject start enabled-clean "more than a minute"    --param "until=$((now - 3600))"
-reject start enabled-clean "whole Unix seconds"    --param "until=tomorrow"
-reject start enabled-clean "whole Unix seconds"    --param "until=$now.5"
-reject start enabled-clean "not both"              --param "duration=2h" --param "until=$((now + 3600))"
+reject resume enabled-clean "at most 26h"           --param "until=$((now + 30 * 3600))"
+reject pause  enabled-clean "at most 336h"          --param "until=$((now + 15 * 86400))"
+reject resume enabled-clean "more than a minute"    --param "until=$((now - 3600))"
+reject resume enabled-clean "whole Unix seconds"    --param "until=tomorrow"
+reject resume enabled-clean "whole Unix seconds"    --param "until=$now.5"
+reject resume enabled-clean "not both"              --param "duration=2h" --param "until=$((now + 3600))"
 
-# --- open-ended park: parked until someone starts it ----------------------------
-echo "open-ended park"
-# Park with duration=open writes exactly one thing: force-downtime "true", and
-# removes force-uptime in the same patch. Start stays bounded: an open-ended
-# start would be force-uptime "true", which pins the namespace up.
+# --- open-ended pause: paused until someone resumes it ----------------------------
+echo "open-ended pause"
+# Pause with duration=open writes exactly one thing: force-downtime "true", and
+# removes force-uptime in the same patch. Resume stays bounded: an open-ended
+# resume would be force-uptime "true", which pins the namespace up.
 open_set() { echo "$1" | grep -q -E '^>  *downscaler/force-downtime: "?true"?$'; }
 changes() { echo "$1" | grep -c -E '^[<>] ' || true; }
-out=$(run_action enabled-clean park --param "duration=open")
-open_set "$out" && [ "$(changes "$out")" = 1 ] && ok "park open writes exactly force-downtime \"true\"" || bad "park open writes exactly force-downtime \"true\"" "$out"
-out=$(run_action enabled-force-uptime park --param "duration=open")
-open_set "$out" && removed "$out" force-uptime && [ "$(changes "$out")" = 2 ] && ok "park open on demand removes force-uptime and changes nothing else" || bad "park open removes force-uptime, nothing else" "$out"
-out=$(run_action enabled-force-downtime park --param "duration=open")
-open_set "$out" && ok "park open replaces a park window" || bad "park open replaces a park window" "$out"
-reject park  enabled-clean "not both" --param "duration=open" --param "until=$(( $(date -u +%s) + 3600 ))"
-reject start enabled-clean "duration must be one of 1h, 2h, 4h, 8h" --param "duration=open"
+out=$(run_action enabled-clean pause --param "duration=open")
+open_set "$out" && [ "$(changes "$out")" = 1 ] && ok "pause open writes exactly force-downtime \"true\"" || bad "pause open writes exactly force-downtime \"true\"" "$out"
+out=$(run_action enabled-force-uptime pause --param "duration=open")
+open_set "$out" && removed "$out" force-uptime && [ "$(changes "$out")" = 2 ] && ok "pause open on demand removes force-uptime and changes nothing else" || bad "pause open removes force-uptime, nothing else" "$out"
+out=$(run_action enabled-force-downtime pause --param "duration=open")
+open_set "$out" && ok "pause open replaces a pause window" || bad "pause open replaces a pause window" "$out"
+reject pause  enabled-clean "not both" --param "duration=open" --param "until=$(( $(date -u +%s) + 3600 ))"
+reject resume enabled-clean "duration must be one of 1h, 2h, 4h, 8h" --param "duration=open"
 
 # --- clear -------------------------------------------------------------------
 echo "clear"
@@ -157,18 +160,18 @@ echo "opt-in"
 refuse() { # action, fixture, params...
   local out; out=$(run_action "$2" "$1" "${@:3}")
   local label="$1 refused on $2${3:+ (${*:3})}"
-  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "parking is not enabled on this namespace"; then ok "$label"; else bad "$label" "$out"; fi
+  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "pause is not enabled on this namespace"; then ok "$label"; else bad "$label" "$out"; fi
 }
 for fixture in not-enabled enabled-false no-annotations; do
-  refuse start "$fixture" --param "duration=1h"
-  refuse park  "$fixture" --param "duration=1h"
+  refuse resume "$fixture" --param "duration=1h"
+  refuse pause  "$fixture" --param "duration=1h"
   refuse clear "$fixture"
 done
 # Opted out with a window still set: clear must not remove it either.
 refuse clear enabled-false-force-uptime
 for fixture in not-enabled enabled-false no-annotations; do
-  refuse park  "$fixture" --param "duration=open"
-  refuse start "$fixture" --param "duration=open"
+  refuse pause  "$fixture" --param "duration=open"
+  refuse resume "$fixture" --param "duration=open"
 done
 
 # --- utc() on fixed epochs, when a Lua is available ---------------------------

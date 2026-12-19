@@ -19,7 +19,7 @@ test('shouldDisplay: only when the Namespace is declared in the Application', ()
 const parkedJustNow = (workloads: StatusInput['workloads'], pods: StatusInput['pods']) =>
     deriveStatus({
         application: 'demo',
-        namespace: 'demo-parking',
+        namespace: 'team-a-dev',
         now: JUL_NOW,
         annotations: {...fixtures.parked.annotations, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)},
         workloads,
@@ -29,7 +29,7 @@ const parkedJustNow = (workloads: StatusInput['workloads'], pods: StatusInput['p
 test('Parking, before the downscaler scans: waiting for it, not "terminating"', () => {
     const v = view(parkedJustNow([deploy('web', 2, 2), sts('data', 2, 2)], [pod('web-1', 'Running'), pod('web-2', 'Running'), pod('data-0', 'Running')]), JUL_NOW);
     expect(v.phase).toBe('parking');
-    expect(v.label).toBe('Parking');
+    expect(v.label).toBe('Pausing');
     expect(v.sub).toBe('Waiting for the downscaler to scale 2 workloads to zero.');
     expect(v.sub).not.toMatch(/terminating/);
 });
@@ -41,7 +41,7 @@ test('Parking, after the downscaler scales: pods still terminating', () => {
 });
 
 test('back to the schedule: offered for a park or on-demand window, not when the schedule parked it', () => {
-    const st = (c: StatusInput) => view(deriveStatus({application: 'demo', namespace: 'demo-parking', ...c}), JUL_NOW);
+    const st = (c: StatusInput) => view(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...c}), JUL_NOW);
     expect(st(fixtures.parkedWindow).showScheduleLink).toBe(true);
     expect(st(fixtures.ondemand).showScheduleLink).toBe(true);
     expect(st(fixtures.parked).showScheduleLink).toBe(false);
@@ -49,12 +49,14 @@ test('back to the schedule: offered for a park or on-demand window, not when the
 });
 
 describe('park options', () => {
-    const v = (c: StatusInput, now: number) => view(deriveStatus({application: 'demo', namespace: 'demo-parking', ...c}), now);
+    const v = (c: StatusInput, now: number) => view(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...c}), now);
 
     test('on a schedule with a wake ahead: until it wakes (the default), the presets, or indefinitely', () => {
         const p = v(fixtures.scheduled, JAN_NOW);
-        expect(p.parkOptions).toEqual(['Until it wakes', '1h', '2h', '4h', 'End of day', 'Indefinitely']);
-        expect(p.parkDefault).toBe('Until it wakes');
+        expect(p.parkOptions).toEqual(['Until it resumes', '1h', '2h', '4h', 'End of day', 'Indefinitely']);
+        expect(p.parkDefault).toBe('Until it resumes');
+        // Shown as the time it ends: the schedule next resumes it Fri 08:00 in Auckland.
+        expect(p.untilLabel).toBe('Until Fri, 08:00 NZDT');
     });
 
     test('always up: the presets or indefinitely, and the copy says it never parks on its own', () => {
@@ -63,14 +65,14 @@ describe('park options', () => {
         expect(p.parkDefault).toBe('2h');
         expect(p.detail).toBe('Running on its schedule, which keeps it up around the clock.');
         expect(p.nextTransition).toBe('None: up around the clock');
-        expect(p.parkNote).toBe('Its schedule never parks it, so choose how long to park it for.');
+        expect(p.parkNote).toBe('Its schedule never pauses it, so choose how long to pause it for.');
     });
 
     test('parked indefinitely: with start and back to the schedule on offer', () => {
         const p = v(fixtures.parkedOpen, JUL_NOW);
-        expect(p.label).toBe('Parked');
-        expect(p.sub).toBe('Parked indefinitely.');
-        expect(p.nextTransition).toBe('None: parked indefinitely');
+        expect(p.label).toBe('Paused');
+        expect(p.sub).toBe('Paused indefinitely.');
+        expect(p.nextTransition).toBe('None: paused indefinitely');
         expect(p.showStart).toBe(true);
         expect(p.showScheduleLink).toBe(true);
     });

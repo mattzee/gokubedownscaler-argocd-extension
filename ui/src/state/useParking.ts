@@ -5,7 +5,7 @@ import type {ParkingStatus} from '../core/status';
 import type {Application} from '../types/argo';
 
 // Transient feedback after an action. atState is the state the notice
-// describes, so a poll can retire it once the environment moves on.
+// describes, so a poll can retire it once the namespace moves on.
 export interface Notice {
     kind: 'busy' | 'ok' | 'warn' | 'err';
     text: string;
@@ -93,20 +93,20 @@ export function useParking(application: Application) {
                 if (fu === fuBefore && fd === fdBefore) {
                     // Nothing changed: explain why rather than silently "succeeding".
                     if (label === 'park') {
-                        warn('Nothing changed. The park window was not written; check the events on the Namespace in Argo CD.');
+                        warn('Nothing changed. The pause window was not written; check the events on the Namespace in Argo CD.');
                     } else if (label === 'clear') {
                         warn('Nothing changed. Both force keys are still set, so the clear did not take. Check the events on the Namespace in Argo CD; it is still misconfigured.');
                     } else {
                         warn('No change — the annotations were already in this state.');
                     }
                 } else if (fu !== fuBefore && fu) {
-                    ok('On-demand window written. The downscaler wakes the tier on its next scan — nothing has scaled yet.');
+                    ok('Resume window written. The downscaler resumes the namespace on its next scan — nothing has scaled yet.');
                 } else if (fd !== fdBefore && fd) {
-                    // "true" is an open-ended park, not a window.
+                    // "true" is an open-ended pause, not a window.
                     ok(
                         fd.toLowerCase() === 'true'
-                            ? 'Parked indefinitely. The downscaler parks the tier on its next scan — nothing has scaled yet.'
-                            : 'Park window written. The downscaler parks the tier on its next scan — nothing has scaled yet.'
+                            ? 'Paused indefinitely. The downscaler pauses the namespace on its next scan — nothing has scaled yet.'
+                            : 'Pause window written. The downscaler pauses the namespace on its next scan — nothing has scaled yet.'
                     );
                 } else {
                     // Force keys were dropped: the schedule alone now decides.

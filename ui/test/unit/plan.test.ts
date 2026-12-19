@@ -4,7 +4,7 @@ import {deriveStatus, type StatusInput} from '../../src/core/status';
 import {ANN, fixtures, HOUR, JAN_NOW, JUL_NOW, MIN, span} from '../fixtures';
 
 const T = (s: string) => Date.parse(s);
-const plan = (cluster: StatusInput, now: number) => parkPlan(deriveStatus({application: 'demo', namespace: 'demo-parking', ...cluster}), now);
+const plan = (cluster: StatusInput, now: number) => parkPlan(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...cluster}), now);
 const until = (iso: string) => ({kind: 'until', until: T(iso) / 1000});
 
 // Park always parks: until the schedule next wakes the namespace after its next

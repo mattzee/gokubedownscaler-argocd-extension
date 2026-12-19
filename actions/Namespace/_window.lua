@@ -1,6 +1,6 @@
--- Shared by start and park: an absolute downscaler timespan "<now> - <end>"
+-- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
 -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
--- Presets only; a free-form duration would let a typo park something for a
+-- Presets only; a free-form duration would let a typo pause something for a
 -- year. os.time/os.date are the only os functions the sandbox exposes.
 --
 -- Why the date is formatted by hand: Argo's sandboxed os.date drops the "!"
@@ -42,7 +42,7 @@ end
 
 -- An explicit end, as whole Unix seconds. The UI uses it for what the Lua cannot
 -- work out itself because the sandbox has no timezone data: "end of day" in the
--- schedule's zone for start, and "until the schedule next wakes it" for park.
+-- schedule's zone for resume, and "until the schedule next wakes it" for pause.
 -- Bounded by maxSecs so a bad value cannot hold a namespace for a month.
 local function windowUntil(untilParam, maxSecs)
   local n = tonumber(untilParam)

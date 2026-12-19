@@ -1,8 +1,8 @@
--- Park now: clear force-uptime, and hold the namespace down with force-downtime,
+-- Pause now: clear force-uptime, and hold the namespace down with force-downtime,
 -- in one patch so the two keys are never both present.
 -- A bounded window by default: until = the schedule's next wake (the UI works
--- it out), or a duration preset, capped at 14 days. duration "open" parks it
--- until someone starts it or sends it back to the schedule: force-downtime
+-- it out), or a duration preset, capped at 14 days. duration "open" pauses it
+-- until someone resumes it or sends it back to the schedule: force-downtime
 -- "true", which the downscaler keeps until the annotation is removed.
 obj.metadata.annotations = obj.metadata.annotations or {}
 local value

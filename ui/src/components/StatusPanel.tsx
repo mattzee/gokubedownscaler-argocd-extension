@@ -10,7 +10,7 @@ function HeaderRow({children}: {children: React.ReactNode}) {
     return <div style={{display: 'flex', alignItems: 'center'}}>{children}</div>;
 }
 
-// The status-panel item: a PARKING pill that opens the flyout.
+// The status-panel item: a PAUSE pill that opens the flyout.
 export function StatusPanel({application, openFlyout}: StatusPanelProps) {
     const {status, error} = useParking(application);
 
@@ -42,13 +42,13 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
             </div>
         );
     }
-    if (!status.enabled) return null; // not parking-enabled: render nothing
+    if (!status.enabled) return null; // pause not enabled: render nothing
 
     const p = view(status);
     // Once there is a status, a failing poll dims the value and says it may be
     // stale, rather than showing the last-known state as current.
     const stale = !!error;
-    // Argo's own status-panel classes, so PARKING matches APP HEALTH, SYNC
+    // Argo's own status-panel classes, so PAUSE matches APP HEALTH, SYNC
     // STATUS and LAST SYNC exactly. No font-family override: the item inherits
     // Argo's UI font like its neighbours.
     return (
@@ -74,7 +74,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 <span>{p.label}</span>
             </div>
             {/* The caption, like "Succeeded 40 minutes ago" under LAST SYNC.
-                Argo gives __item-name `margin: auto 0`; PARKING has no rows below
+                Argo gives __item-name `margin: auto 0`; PAUSE has no rows below
                 it, so pin the caption under the value. */}
             <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: '#E96D76'} : null)}>
                 {stale ? 'Status may be stale. Cannot reach Argo CD.' : p.sub}

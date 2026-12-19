@@ -1,5 +1,5 @@
 import type {KubeObject, ResourceNode} from '../types/argo';
-import {ANN, type Annotations} from './annotations';
+import {ANN, pauseEnabled, type Annotations} from './annotations';
 import {parseForce} from './force';
 import {isUp, nextScheduledDown, nextUptimeStart, parseUptime, type UptimeWindow} from './schedule';
 import {iso, MIN} from './time';
@@ -68,7 +68,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         application: inp.application || '',
         namespace: inp.namespace || '',
         tracked: inp.tracked !== false,
-        enabled: inp.tracked !== false && ann[ANN.enabled] === 'true',
+        enabled: inp.tracked !== false && pauseEnabled(ann),
         uptime: ann[ANN.uptime] || '',
         timezone: '',
         forceUptime: ann[ANN.forceUptime] || '',

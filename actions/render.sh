@@ -2,7 +2,7 @@
 # Assemble examples/values-parking-actions.yaml from the .lua sources here, so the
 # Lua is reviewed as Lua and the values file is never hand-edited. Argo has no
 # `require` for our own files, so the shared files are prepended: _guard.lua to
-# every action, _window.lua to start and park. Layer the output onto the argo-cd release:
+# every action, _window.lua to resume and pause. Layer the output onto the argo-cd release:
 #   helm upgrade argocd argo/argo-cd -n argocd -f values-local.yaml \
 #     -f values-parking-extension.yaml -f values-parking-actions.yaml
 set -euo pipefail
@@ -17,7 +17,7 @@ ind() { sed 's/^/        /'; }
   echo "      discovery.lua: |"
   ind < Namespace/discovery.lua
   echo "      definitions:"
-  for a in start park clear; do
+  for a in resume pause clear; do
     echo "      - name: $a"
     echo "        action.lua: |"
     sed 's/^/          /' Namespace/_guard.lua

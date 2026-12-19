@@ -80,10 +80,10 @@ run_demo() {
   # Start clean: drop any window a previous run or a manual test left behind.
   act "$app" "clear (reset)" clear || return
   wait_state "$app" "$UP" "starts up on its always-up schedule" 300 || return
-  act "$app" "park 1h" park duration=1h && wait_state "$app" "$DOWN" "park 1h parks it"
-  act "$app" "start 1h" start duration=1h && wait_state "$app" "$UP" "start 1h wakes it"
+  act "$app" "pause 1h" pause duration=1h && wait_state "$app" "$DOWN" "pause 1h pauses it"
+  act "$app" "resume 1h" resume duration=1h && wait_state "$app" "$UP" "resume 1h resumes it"
   until=$(($(date +%s) + 120))
-  act "$app" "park until +120s" park "until=$until" && wait_state "$app" "$DOWN" "park until +120s parks it"
+  act "$app" "pause until +120s" pause "until=$until" && wait_state "$app" "$DOWN" "pause until +120s pauses it"
   while [ "$(date +%s)" -lt "$until" ]; do sleep 5; done
   wait_state "$app" "$UP" "after the window ends, the schedule takes back over"
   act "$app" "clear" clear && wait_state "$app" "$UP" "clear hands it back to the schedule"
@@ -100,31 +100,31 @@ run_datatier() {
   end=$((SECONDS + 900))
   while [ $SECONDS -lt $end ]; do n=$(ready_pods "$app"); [ "$n" -ge $want ] && break; sleep 10; done
   if [ "$n" -ge $want ]; then ok "every data-tier pod is ready ($n pods)"; else bad "every data-tier pod is ready" "$n of $want ready after 900s"; return; fi
-  act "$app" "park 1h (data tier)" park duration=1h || return
+  act "$app" "pause 1h (data tier)" pause duration=1h || return
   end=$((SECONDS + 600))
   while [ $SECONDS -lt $end ]; do n=$(pod_count "$app"); [ "$n" -eq 0 ] && break; sleep 10; done
-  if [ "$n" -eq 0 ]; then ok "park drains every pod, data tier included"; else bad "park drains every pod" "$n pods left after 600s: $(k -n $app get pods --no-headers | awk '{print $1}' | tr '\n' ' ')"; fi
-  act "$app" "start 1h (data tier)" start duration=1h || return
+  if [ "$n" -eq 0 ]; then ok "pause drains every pod, data tier included"; else bad "pause drains every pod" "$n pods left after 600s: $(k -n $app get pods --no-headers | awk '{print $1}' | tr '\n' ' ')"; fi
+  act "$app" "resume 1h (data tier)" resume duration=1h || return
   end=$((SECONDS + 900))
   while [ $SECONDS -lt $end ]; do n=$(ready_pods "$app"); [ "$n" -ge $want ] && break; sleep 10; done
-  if [ "$n" -ge $want ]; then ok "start brings every pod back ($n ready)"; else bad "start brings every pod back" "$n of $want ready after 900s"; fi
+  if [ "$n" -ge $want ]; then ok "resume brings every pod back ($n ready)"; else bad "resume brings every pod back" "$n of $want ready after 900s"; fi
   act "$app" "clear (data tier)" clear
 }
 
 check_optout() {
   local app=parking-demo-optout code
   echo "$app"
-  code=$(run_action "$app" start duration=1h)
-  if [ "$code" != 200 ] && grep -q "parking is not enabled on this namespace" "$tmp/body.$app"; then
-    ok "start is refused on a namespace that has not opted in (HTTP $code)"
+  code=$(run_action "$app" resume duration=1h)
+  if [ "$code" != 200 ] && grep -q "pause is not enabled on this namespace" "$tmp/body.$app"; then
+    ok "resume is refused on a namespace that has not opted in (HTTP $code)"
   else
-    bad "start is refused on a namespace that has not opted in" "HTTP $code: $(cat "$tmp/body.$app")"
+    bad "resume is refused on a namespace that has not opted in" "HTTP $code: $(cat "$tmp/body.$app")"
   fi
 }
 
 check_served() {
   echo "argo cd"
-  if curl -k -fsS -m 10 "$ARGO_URL/extensions.js" | grep -q "environment-parking"; then ok "serves the parking extension"; else bad "serves the parking extension" "$ARGO_URL/extensions.js has no environment-parking"; fi
+  if curl -k -fsS -m 10 "$ARGO_URL/extensions.js" | grep -q "environment-parking"; then ok "serves the pause extension (registration id environment-parking)"; else bad "serves the pause extension" "$ARGO_URL/extensions.js has no environment-parking"; fi
   if curl -k -fsS -m 10 "$ARGO_URL/api/v1/applications?appNamespace=$ARGO_NS" | grep -q '"parking-demo-fork"'; then ok "anonymous users see the dev Applications"; else bad "anonymous users see the dev Applications" "list did not include parking-demo-fork"; fi
 }
 

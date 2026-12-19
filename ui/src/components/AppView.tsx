@@ -46,7 +46,7 @@ function Row({k, v, color, last}: {k: string; v: string; color?: string; last?: 
     );
 }
 
-// The "Parking" app view.
+// The "Pause" app view.
 export function AppView({application}: AppViewProps) {
     const {status, error, busy, notice, act} = useParking(application);
     const [chosen, setChosen] = React.useState('2h');
@@ -54,19 +54,19 @@ export function AppView({application}: AppViewProps) {
     if (!status) {
         return <div style={{fontFamily: FONT, padding: '34px 38px', color: '#8FA4B1'}}>{error || 'Loading…'}</div>;
     }
-    // shouldDisplay only knows the Namespace is in the tree, not whether parking
+    // shouldDisplay only knows the Namespace is in the tree, not whether pause
     // is enabled on it, so the enablement guard also lives here.
     if (!status.enabled) {
         return (
             <div style={{fontFamily: FONT, padding: '34px 38px', color: '#8FA4B1', fontSize: '15px', lineHeight: 1.6, maxWidth: '70ch'}}>
                 {status.tracked === false
-                    ? `Environment parking is not enabled for ${status.namespace || 'this namespace'}: the Namespace is not declared in this Application's Git source, so Argo CD cannot read or act on it. Add the Namespace manifest, with environment-parking/enabled: "true", to use parking.`
-                    : `Environment parking is not enabled for ${status.namespace || 'this namespace'}.`}
+                    ? `Pausing is not enabled for namespace ${status.namespace || '(unknown)'}: the Namespace is not declared in this Application's Git source, so Argo CD cannot read or act on it. Add the Namespace manifest, with namespace-pause/enabled: "true", to use pause.`
+                    : `Pausing is not enabled for namespace ${status.namespace || '(unknown)'}.`}
             </div>
         );
     }
     const p = view(status);
-    const parkedBy = status.openEnded ? 'Parked indefinitely' : status.forceDowntime ? 'Parked by a park window' : 'Parked by schedule';
+    const parkedBy = status.openEnded ? 'Paused indefinitely' : status.forceDowntime ? 'Paused by a pause window' : 'Paused by schedule';
     const currently = p.phase === 'parked' ? parkedBy : p.phase === 'scheduled' ? 'Running on schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
 
     const pill = (label: string) => {
@@ -76,13 +76,18 @@ export function AppView({application}: AppViewProps) {
                 key={label}
                 {...interactive(() => setChosen(label), {role: 'radio', selected: active})}
                 style={{
+                    // Sized to the label, like the flyout's pills.
                     cursor: 'pointer',
-                    flex: label === 'End of day' ? 1.6 : 1,
+                    flex: '0 0 auto',
+                    minWidth: '52px',
+                    padding: '0 16px',
+                    boxSizing: 'border-box',
+                    whiteSpace: 'nowrap',
                     textAlign: 'center',
-                    fontSize: '15px',
+                    fontSize: '14px',
                     fontWeight: 500,
-                    lineHeight: '42px',
-                    borderRadius: '22px',
+                    lineHeight: '36px',
+                    borderRadius: '18px',
                     color: active ? '#fff' : '#00A2B3',
                     background: active ? '#00A2B3' : 'transparent',
                     boxShadow: active ? 'none' : 'inset 0 0 0 1px #1FBDD0'
@@ -119,10 +124,10 @@ export function AppView({application}: AppViewProps) {
                     </div>
                 </Card>
                 {/* Driven by the same phase model as the flyout, so it never
-                    contradicts the live state. When the phase offers no start, it
-                    says so instead of offering a START that would be refused. */}
+                    contradicts the live state. When the phase offers no resume, it
+                    says so instead of offering a RESUME that would be refused. */}
                 <Card>
-                    <CardTitle>ON DEMAND</CardTitle>
+                    <CardTitle>RESUME ON DEMAND</CardTitle>
                     {notice && (
                         <div style={{marginBottom: '18px'}}>
                             <NoticeBanner notice={notice} />
@@ -130,17 +135,17 @@ export function AppView({application}: AppViewProps) {
                     )}
                     <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6, marginBottom: '22px'}}>
                         {p.showStart
-                            ? 'Starting a window overrides the schedule until it expires, then the schedule takes over again.'
+                            ? 'Resuming for a window overrides the schedule until it expires, then the schedule takes over again.'
                             : p.primary === 'clear'
-                              ? 'This namespace is misconfigured. Clear the force windows from the status panel before starting an on-demand window.'
-                              : `On-demand start is not available while ${p.label.toLowerCase()}.`}
+                              ? 'This namespace is misconfigured. Clear the force windows from the status panel before resuming on demand.'
+                              : `Resume on demand is not available while ${p.label.toLowerCase()}.`}
                     </div>
-                    {p.showStart && <div style={{display: 'flex', gap: '10px'}}>{DURATIONS.map(pill)}</div>}
+                    {p.showStart && <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(pill)}</div>}
                     {p.showStart && (
                         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '24px'}}>
                             <span style={{fontSize: '14px', color: '#8FA4B1'}}>Ready in about three minutes from cold</span>
                             <span
-                                // Labelled "start" and gated on busy, so a double-click can't fire two mutations.
+                                // Labelled "start" (the resume action) and gated on busy, so a double-click can't fire two mutations.
                                 {...interactive(busy ? null : () => act((a, s) => doStart(a, s, DUR_CODE[chosen] || '1h'), 'start'))}
                                 style={{
                                     cursor: busy ? 'default' : 'pointer',
@@ -153,7 +158,7 @@ export function AppView({application}: AppViewProps) {
                                     color: '#F8FBFB',
                                     background: '#00A2B3'
                                 }}>
-                                {`${p.startTitle || 'START'} ${chosen}`.toUpperCase()}
+                                {`${p.startTitle || 'RESUME'} ${chosen}`.toUpperCase()}
                             </span>
                         </div>
                     )}
@@ -169,9 +174,9 @@ export function AppView({application}: AppViewProps) {
                         <span style={{fontWeight: 500}}>Tree</span>
                         {' or '}
                         <span style={{fontWeight: 500}}>Pods</span>
-                        {' view to see them. When this namespace is parked, its workloads are scaled to zero but Argo still reports the Application '}
+                        {' view to see them. When this namespace is paused, its workloads are scaled to zero but Argo still reports the Application '}
                         <span style={{fontWeight: 500}}>Healthy</span>
-                        {", so this Parking view is the honest signal for the environment's state."}
+                        {", so this Pause view is the honest signal for the namespace's state."}
                     </div>
                 </Card>
             </div>
