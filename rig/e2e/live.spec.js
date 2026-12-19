@@ -7,7 +7,8 @@ const ARGO = process.env.ARGO_URL || "https://localhost";
 const APP = process.env.ARGO_APP_NAME || "pause-demo-fork";
 const NS = process.env.PAUSE_NS || APP;
 const CTX = process.env.KUBE_CONTEXT || "docker-desktop";
-const WANT_UP = Number(process.env.WANT_UP || 11);
+// The demo's 5 pods plus the 9 data-service pods; make -C rig e2e sets it.
+const WANT_UP = Number(process.env.WANT_UP || 14);
 
 const kubectl = (...args) => execFileSync("kubectl", ["--context", CTX, ...args], { encoding: "utf8" });
 function pods() {
@@ -60,7 +61,7 @@ test.beforeAll(() => clearWindows());
 test.afterAll(() => clearWindows());
 
 test("pause then resume the namespace by clicking the extension in Argo CD", async ({ page }) => {
-  await test.step("environment is up before the test", async () => {
+  await test.step("the namespace is up before the test", async () => {
     await until("all pods ready", () => { const p = pods(); return { ok: p.ready >= WANT_UP, ready: p.ready, total: p.total }; }, 10 * 60_000);
   });
 

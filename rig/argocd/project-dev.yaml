@@ -6,7 +6,7 @@ metadata:
   name: dev
   namespace: argocd
 spec:
-  description: Pause demo environments
+  description: Pause demo namespaces
   sourceRepos:
     - host.docker.internal:5000/charts
   destinations:

@@ -1,10 +1,14 @@
 # Local rig: everything needed to try the extension end to end on Docker
 # Desktop's Kubernetes, from a fresh clone, with no credentials.
 #
-#   make up        registry, Argo CD, extension, operators, demos, both downscalers
+#   make up        registry, Argo CD, extension, demos, both downscalers
 #   make smoke     pause, resume and clear through the Argo CD API, on both demos
-#   make e2e       pause and resume by clicking the extension in Argo CD (headed),
-#                  checking the fork demo's real pods drain and come back
+#   make e2e       pause and resume by clicking the extension in Argo CD,
+#                  checking the fork demo's real pods, data services included,
+#                  drain and come back. Headless; HEADED=1 opens the browser and
+#                  slows each step down so you can watch (PWSLOWMO=ms, default 400)
+#   make test      the whole cycle: up, smoke, e2e, then down even if a test
+#                  fails. KEEP=1 leaves the rig running afterwards
 #   make status | logs | down
 #   make purge     remove everything the rig installed, delete-first, and print
 #                  an inventory proving the cluster is clean of it
@@ -16,7 +20,11 @@
 #                (self-signed), with the actions and RBAC from examples/
 #                layered unchanged. It replaces the values of an existing
 #                argocd release; `helm get values argocd` first to keep yours.
-#   operators    the data-tier operators (only with DATATIER=1)
+#   operators    with DATATIER=1, checks the data-tier operators are running.
+#                The rig never installs or removes operators itself: it uses
+#                the ones on the cluster, and if any is missing it runs
+#                GoKubeDownscaler's own setup (E2E_SETUP_ONLY=operators) from
+#                DOWNSCALER_DIR, so both projects share them (see operators.sh)
 #   demo         the demo chart, pushed to the registry; the dev project and
 #                three Applications: pause-demo-upstream, pause-demo-fork
 #                (opted in) and pause-demo-optout (not opted in)
@@ -28,7 +36,8 @@
 # Settings:
 #   ARGOCD=3.5|3.4          Argo CD version (3.4 ships React 16)
 #   EXT=local|release       local build, or a published release (TAG=v0.1.0)
-#   DATATIER=1|0            data-tier operators and resources in the fork demo
+#   DATATIER=1|0            data services in the fork demo, from GoKubeDownscaler's
+#                           sample namespace (test/e2e/testdata/namespace.yaml)
 #   DOWNSCALER_REPO, DOWNSCALER_REF   the fork's git repository and branch
 #   DOWNSCALER_DIR=<path>   build from a local checkout instead
 #
@@ -72,7 +81,10 @@ REGISTRY_NODE  := localhost:5000
 REGISTRY_POD   := host.docker.internal:5000
 
 DEMOS          := upstream fork optout
-DEMO_VERSION   := 0.1.0-g$(shell cd $(HERE)/demo && find . -type f | LC_ALL=C sort | xargs cat | shasum | cut -c1-10)
+# The fork demo's data services are GoKubeDownscaler's sample namespace, so the
+# demo chart's version covers that file too.
+DATATIER_SRC   := $(DOWNSCALER_DIR)/test/e2e/testdata/namespace.yaml
+DEMO_VERSION   := 0.1.0-g$(shell { cd $(HERE)/demo && find . -type f | LC_ALL=C sort | xargs cat; cat $(DATATIER_SRC) 2>/dev/null; } | shasum | cut -c1-10)
 DATATIER_BOOL  := $(if $(filter 1,$(DATATIER)),true,false)
 
 # Argo CD reads this OCI repository through the rig-ghcr repository in argocd/values.yaml.
@@ -86,7 +98,7 @@ FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Ch
 
 .PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
-        smoke e2e record status logs down purge
+        smoke e2e test record status logs down purge
 
 # The demos go in last, once the operators and both downscalers are healthy.
 up: tools context guard
@@ -142,11 +154,17 @@ context:
 	@case "$(EXT)" in local) ;; release) test -n "$(TAG)" || { echo "EXT=release needs TAG=<release tag>"; exit 1; };; \
 	  *) echo "EXT must be local or release"; exit 1;; esac
 
-# Another downscaler that scans every namespace would scale the demos too.
+# Another downscaler that scans the demo namespaces would scale them too. One
+# limited to other namespaces (--namespace), like GoKubeDownscaler's own e2e
+# suite in downscaler-e2e, can stay.
 guard: context
-	@others=$$($(KUBECTL) get deploy -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {.spec.template.spec.containers[*].image}{"\n"}{end}' \
-	  | grep -i gokubedownscaler | grep -v -E '^rig-downscaler-(upstream|fork)/' || true); \
-	if [ -n "$$others" ]; then echo "Another GoKubeDownscaler runs in this cluster and would scale the demos too. Remove it first:"; echo "$$others"; exit 1; fi
+	@others=$$($(KUBECTL) get deploy -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}|{.spec.template.spec.containers[0].image}|{.spec.template.spec.containers[0].args}{"\n"}{end}' \
+	  | grep -i gokubedownscaler | grep -v -E '^rig-downscaler-(upstream|fork)/' \
+	  | while IFS='|' read -r name image args; do \
+	      ns=$$(echo "$$args" | grep -oE -- '--namespace=[^",]*' | cut -d= -f2); \
+	      if [ -z "$$ns" ] || echo "$$ns" | grep -q 'pause-demo-'; then echo "$$name (scans $${ns:-every namespace})"; fi; \
+	    done); \
+	if [ -n "$$others" ]; then echo "Another GoKubeDownscaler would scale the demos too. Remove it, or limit it to other namespaces:"; echo "$$others"; exit 1; fi
 
 registry: tools
 	@if curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null 2>&1; then echo "registry: using the one on $(REGISTRY)"; exit 0; fi; \
@@ -195,29 +213,24 @@ platform: context
 	@$(if $(filter 1,$(DATATIER)),$(MAKE) --no-print-directory operators,echo "operators: skipped (DATATIER=0)")
 	@$(MAKE) --no-print-directory downscalers
 
-OPERATORS := operator-cnpg operator-rabbitmq operator-mongodb operator-eck operator-redis
-
-# Operator Applications carry no finalizer: deleting one leaves the operator,
-# its CRDs and every database it runs in place.
-operators: context
-	@echo "operators: installing through Argo CD"
-	@$(call helm_adopt,cnpg,cnpg-system)
-	@$(call helm_adopt,rabbitmq-operator,rabbitmq-system)
-	@$(call helm_adopt,community-operator,mongodb-operator)
-	@$(call helm_adopt,eck-operator,elastic-system)
-	@$(call helm_adopt,redis-operator,redis-operator)
-	@$(call chart_app,operator-cnpg,https://cloudnative-pg.github.io/charts,cloudnative-pg,0.29.0,cnpg,cnpg-system,load("$(HERE)/operators/cnpg.yaml") | .metadata.finalizers = [])
-	@$(call chart_app,operator-rabbitmq,https://charts.bitnami.com/bitnami,rabbitmq-cluster-operator,4.4.34,rabbitmq-operator,rabbitmq-system,load("$(HERE)/operators/rabbitmq.yaml") | .metadata.finalizers = [])
-	@$(call chart_app,operator-mongodb,https://mongodb.github.io/helm-charts,community-operator,0.13.0,community-operator,mongodb-operator,load("$(HERE)/operators/mongodb.yaml") | .metadata.finalizers = [])
-	@$(call chart_app,operator-eck,https://helm.elastic.co,eck-operator,3.5.0,eck-operator,elastic-system,load("$(HERE)/operators/eck.yaml") | .metadata.finalizers = [])
-	@$(call chart_app,operator-redis,https://ot-container-kit.github.io/helm-charts,redis-operator,0.25.0,redis-operator,redis-operator,load("$(HERE)/operators/redis.yaml") | .metadata.finalizers = [])
-	@$(call app_wait,$(OPERATORS),120)
+# The data-tier operators: used if they are on the cluster, otherwise installed
+# by GoKubeDownscaler's own setup. The rig never removes them (see operators.sh).
+operators: context fork-source
+	@KCTX=$(KCTX) DOWNSCALER_DIR=$(DOWNSCALER_DIR) DEMO_NS=pause-demo-fork bash $(HERE)/operators.sh ensure
 
 # The demo chart goes to the registry; Argo CD installs it from there, so no
 # Git server is needed. Each change to rig/demo is a new chart version.
+# The chart is assembled in a new folder under .build each time (make purge
+# clears .build).
 demo: context registry
-	@mkdir -p $(HERE)/.build
-	@helm package $(HERE)/demo --version $(DEMO_VERSION) -d $(HERE)/.build >/dev/null
+	@$(if $(filter 1,$(DATATIER)),test -f $(DATATIER_SRC) || { echo "demo: no $(DATATIER_SRC); DOWNSCALER_DIR must be a GoKubeDownscaler checkout with test/e2e/testdata/namespace.yaml"; exit 1; })
+	@mkdir -p $(HERE)/.build; \
+	d=$$(mktemp -d $(HERE)/.build/demo.XXXXXX); cp -R $(HERE)/demo/. $$d/; \
+	$(if $(filter 1,$(DATATIER)),{ echo '{{- if .Values.dataTier }}'; \
+	  echo '# Generated by make demo from GoKubeDownscaler test/e2e/testdata/namespace.yaml. Do not edit.'; \
+	  echo '# Its plain Deployments are left out: the demo brings its own.'; \
+	  yq 'select(.kind != "Deployment")' $(DATATIER_SRC); echo '{{- end }}'; } > $$d/templates/datatier.yaml;) \
+	helm package $$d --version $(DEMO_VERSION) -d $(HERE)/.build >/dev/null
 	@out=$$(helm push $(HERE)/.build/pause-demo-$(DEMO_VERSION).tgz oci://$(REGISTRY)/charts --plain-http 2>&1) || { echo "$$out"; exit 1; }
 	@$(KUBECTL) apply -f $(HERE)/argocd/project-dev.yaml >/dev/null
 	@for d in $(DEMOS); do \
@@ -304,12 +317,30 @@ smoke: context
 # The browser test: a Chromium window clicks PAUSE and RESUME in the extension on
 # the fork demo, and kubectl checks every pod, data tier included, drains and
 # comes back. Playwright is installed into rig/e2e on the first run.
+HEADED ?=
+# Ready pods in the fork demo when it runs: the demo's own 5, plus the data
+# services from GoKubeDownscaler's sample namespace (RabbitMQ 1,
+# Elasticsearch 1, Redis 2, sentinels 3, Postgres 1, MongoDB 1).
+WANT_UP := $(if $(filter 1,$(DATATIER)),14,5)
 e2e: context
 	@cd $(HERE)/e2e && { [ -d node_modules/@playwright/test ] || { npm install --no-audit --no-fund --silent && npx playwright install chromium; }; }
-	@cd $(HERE)/e2e && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) $(KEEPAWAKE) npx playwright test
+	@cd $(HERE)/e2e && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
+
+# The whole cycle. down runs even when a step fails, unless KEEP=1; the exit
+# code is the first failure's.
+KEEP ?=
+test: tools context
+	@rc=0; \
+	$(MAKE) --no-print-directory up || rc=$$?; \
+	if [ $$rc = 0 ]; then $(MAKE) --no-print-directory smoke || rc=$$?; fi; \
+	if [ $$rc = 0 ]; then $(MAKE) --no-print-directory e2e || rc=$$?; fi; \
+	if [ "$(KEEP)" = 1 ]; then echo "test: KEEP=1, leaving the rig running (make -C rig down when done)"; \
+	else $(MAKE) --no-print-directory down || true; fi; \
+	if [ $$rc = 0 ]; then echo "test: passed"; else echo "test: FAILED (exit $$rc)"; fi; \
+	exit $$rc
 
 record: context
-	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) RECORD_DIR=$(ROOT)/ui/test/e2e/fixtures/recorded bash $(HERE)/smoke.sh --record-only
+	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) RECORD_DIR=$(ROOT)/ui/test/integration/fixtures/recorded bash $(HERE)/smoke.sh --record-only
 
 status: context
 	@$(KUBECTL) -n $(ARGO_NS) get applications -o custom-columns='APP:.metadata.name,PROJECT:.spec.project,SYNC:.status.sync.status,HEALTH:.status.health.status,CHART:.spec.source.targetRevision' 2>/dev/null || true
@@ -324,13 +355,12 @@ logs: context
 	$(KUBECTL) -n rig-downscaler-$(WHICH) logs -l application=rig-downscaler-$(WHICH)-go-kube-downscaler --tail=100
 
 # Removes what the rig installed. Leaves the argocd namespace (other things may
-# live there), the registry container, the data-tier operators (their
-# Applications go, the operators keep running) and the Argo CD CRDs.
+# live there), the registry container, the data-tier operators (never the
+# rig's to remove) and the Argo CD CRDs.
 down: context
 	-for d in $(DEMOS); do $(KUBECTL) -n $(ARGO_NS) delete application pause-demo-$$d --wait --timeout=180s; done
 	-for d in $(DEMOS); do $(KUBECTL) delete namespace pause-demo-$$d --wait --timeout=300s; done
 	-for a in downscaler-upstream downscaler-fork; do $(KUBECTL) -n $(ARGO_NS) delete application $$a --wait --timeout=180s; done
-	-for a in $(OPERATORS); do $(KUBECTL) -n $(ARGO_NS) delete application $$a --ignore-not-found; done
 	-$(KUBECTL) -n $(ARGO_NS) delete appproject dev platform --ignore-not-found
 	-$(HELM) uninstall $(ARGO_RELEASE) -n $(ARGO_NS) --wait
 	-$(KUBECTL) delete namespace rig-downscaler-upstream rig-downscaler-fork --wait --timeout=300s

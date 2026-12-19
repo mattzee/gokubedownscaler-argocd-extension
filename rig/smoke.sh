@@ -95,7 +95,7 @@ ready_pods() { # ns -> pods whose Ready condition is True
 pod_count() { k -n "$1" get pods --no-headers 2>/dev/null | grep -c . || true; }
 
 run_datatier() {
-  local app=pause-demo-fork want=11 n end # 5 pause pods + postgres, rabbitmq, elastic, mongodb, redis, sentinel
+  local app=pause-demo-fork want=14 n end # 5 pause pods + GoKubeDownscaler's sample data services: postgres, rabbitmq, elastic, mongodb, redis 2, sentinel 3
   echo "$app data tier"
   end=$((SECONDS + 900))
   while [ $SECONDS -lt $end ]; do n=$(ready_pods "$app"); [ "$n" -ge $want ] && break; sleep 10; done
@@ -130,7 +130,7 @@ check_served() {
   if curl -k -fsS -m 10 "$ARGO_URL/api/v1/applications?appNamespace=$ARGO_NS" | grep -q '"pause-demo-fork"'; then ok "anonymous users see the dev Applications"; else bad "anonymous users see the dev Applications" "list did not include pause-demo-fork"; fi
 }
 
-# Real responses for ui/test/e2e/fake-argo.ts.
+# Real responses for ui/test/integration/fake-argo.ts.
 record() {
   local app=pause-demo-fork q="appNamespace=$ARGO_NS"
   mkdir -p "$RECORD_DIR"

@@ -3,8 +3,10 @@
 # Run it with `make -C rig purge`.
 #
 # Only the rig's own objects go, named exactly: its namespaces, its Helm
-# releases, the data-tier and Argo CD API groups, and objects labelled with the
-# rig's release names. Everything else in the cluster stays.
+# releases, the Argo CD API group, and objects labelled with the rig's release
+# names. Everything else in the cluster stays, including the data-tier
+# operators, their CRDs and the databases they run in other namespaces: the rig
+# uses those but never installs or removes them (see operators.sh).
 #
 # Delete takes precedence over start: automation is frozen first, and the
 # data-tier resources go while their operators still run, so nothing is left
@@ -19,18 +21,14 @@ step() { printf '\n%s\n' "$*"; }
 
 DEMO_NS="pause-demo-upstream pause-demo-fork pause-demo-optout"
 DOWNSCALER_NS="rig-downscaler-upstream rig-downscaler-fork"
-OPERATOR_NS="cnpg-system rabbitmq-system mongodb-operator elastic-system redis-operator"
 # Helm release names the rig installs (directly or through Argo CD).
-RELEASES="argocd rig-downscaler-upstream rig-downscaler-fork cnpg rabbitmq-operator community-operator eck-operator redis-operator"
-# Name prefixes of the cluster-wide objects those charts create. Not every
-# chart labels them with its release (the MongoDB operator's carry no labels).
-CLUSTER_NAMES="$RELEASES elastic-operator mongodb-kubernetes-operator"
+RELEASES="argocd rig-downscaler-upstream rig-downscaler-fork"
+# Name prefixes of the cluster-wide objects those charts create.
+CLUSTER_NAMES="$RELEASES"
 # Cluster-wide objects that belong to Kubernetes, the node, or other installs.
 KEEP='^(system:|admin$|edit$|view$|cluster-admin$|kindnet|kubeadm:|local-path|gitea)'
-# API groups of the CRDs the rig brings: Argo CD and the data-tier operators.
-CRD_GROUPS="argoproj.io postgresql.cnpg.io rabbitmq.com mongodbcommunity.mongodb.com elasticsearch.k8s.elastic.co \
-kibana.k8s.elastic.co apm.k8s.elastic.co enterprisesearch.k8s.elastic.co beat.k8s.elastic.co agent.k8s.elastic.co \
-maps.k8s.elastic.co stackconfigpolicy.k8s.elastic.co autoops.k8s.elastic.co logstash.k8s.elastic.co redis.redis.opstreelabs.in"
+# API group of the CRDs the rig brings: Argo CD's.
+CRD_GROUPS="argoproj.io"
 DATATIER="clusters.postgresql.cnpg.io rabbitmqclusters.rabbitmq.com mongodbcommunity.mongodbcommunity.mongodb.com \
 elasticsearches.elasticsearch.k8s.elastic.co redisreplications.redis.redis.opstreelabs.in redissentinels.redis.redis.opstreelabs.in"
 
@@ -54,26 +52,27 @@ if have_argo; then
   done
 fi
 
-step "2. data-tier resources (their operators still running)"
-for r in $DATATIER; do
-  k get "$r" -A --no-headers 2>/dev/null | while read -r ns name _; do
-    k -n "$ns" delete "$r" "$name" --wait --timeout=300s >/dev/null 2>&1 && echo "   $r $ns/$name" || {
-      k -n "$ns" patch "$r" "$name" --type json -p '[{"op":"remove","path":"/metadata/finalizers"}]' >/dev/null 2>&1
-      echo "   $r $ns/$name (finalizer removed)"; }
+step "2. data-tier resources in the demo namespaces (their operators still running)"
+for ns in $DEMO_NS; do
+  for r in $DATATIER; do
+    k -n "$ns" get "$r" --no-headers 2>/dev/null | while read -r name _; do
+      k -n "$ns" delete "$r" "$name" --wait --timeout=300s >/dev/null 2>&1 && echo "   $r $ns/$name" || {
+        k -n "$ns" patch "$r" "$name" --type json -p '[{"op":"remove","path":"/metadata/finalizers"}]' >/dev/null 2>&1
+        echo "   $r $ns/$name (finalizer removed)"; }
+    done
   done
 done
 
-step "3. downscalers, demos, operators: Applications, then namespaces"
+step "3. downscalers and demos: Applications, then namespaces"
 if have_argo; then
-  for a in downscaler-upstream downscaler-fork pause-demo-upstream pause-demo-fork pause-demo-optout \
-           operator-cnpg operator-rabbitmq operator-mongodb operator-eck operator-redis; do
+  for a in downscaler-upstream downscaler-fork pause-demo-upstream pause-demo-fork pause-demo-optout; do
     delete_app "$a" && echo "   application $a"
   done
 fi
 for rel in rig-downscaler-upstream rig-downscaler-fork; do
   helm --kube-context "$KCTX" -n "$rel" uninstall "$rel" --wait >/dev/null 2>&1 && echo "   helm release $rel"
 done
-k delete namespace $DOWNSCALER_NS $DEMO_NS $OPERATOR_NS --ignore-not-found --wait --timeout=600s 2>/dev/null | sed 's/^/   /'
+k delete namespace $DOWNSCALER_NS $DEMO_NS --ignore-not-found --wait --timeout=600s 2>/dev/null | sed 's/^/   /'
 
 step "4. argo cd"
 if have_argo; then
@@ -84,8 +83,7 @@ helm --kube-context "$KCTX" -n "$ARGO_NS" uninstall argocd --wait >/dev/null 2>&
 k delete namespace "$ARGO_NS" --ignore-not-found --wait --timeout=300s 2>/dev/null | sed 's/^/   /'
 
 step "5. cluster-wide leftovers: CRDs, webhooks, cluster roles and bindings"
-# CRDs by API group, and by release label: charts add groups over time (ECK's
-# autoscaling and packageregistry groups, for instance).
+# CRDs by API group, and by release label.
 rig_crds() {
   for g in $CRD_GROUPS; do k get crd -o jsonpath="{range .items[?(@.spec.group==\"$g\")]}{.metadata.name}{\"\\n\"}{end}"; done
   for rel in $RELEASES; do k get crd -l "app.kubernetes.io/instance=$rel" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null; done
@@ -112,7 +110,7 @@ fail=0
 check() { # label, list
   if [ -n "$2" ]; then echo "   LEFT  $1: $(echo $2)"; fail=1; else echo "   clean $1"; fi
 }
-ns_left=$(k get ns --no-headers 2>/dev/null | awk '{print $1}' | grep -x -E "$(echo $ARGO_NS $DEMO_NS $DOWNSCALER_NS $OPERATOR_NS | tr ' ' '|')" || true)
+ns_left=$(k get ns --no-headers 2>/dev/null | awk '{print $1}' | grep -x -E "$(echo $ARGO_NS $DEMO_NS $DOWNSCALER_NS | tr ' ' '|')" || true)
 check "namespaces" "$ns_left"
 rel_left=$(k get secret -A -l owner=helm -o jsonpath='{range .items[*]}{.metadata.labels.name}{"\n"}{end}' 2>/dev/null | sort -u | grep -x -E "$(echo $RELEASES | tr ' ' '|')" || true)
 check "helm releases" "$rel_left"

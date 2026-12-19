@@ -5,8 +5,9 @@ enabled: true
 # only on the actions it runs, not on the time of day.
 uptime: "Mon-Sun 00:00-24:00 UTC"
 
-# The data-tier kinds only the fork scales (CNPG, RabbitMQ, MongoDB,
-# Elasticsearch, Redis). Needs the operators: make -C rig operators.
+# The data services only the fork scales (CloudNativePG, RabbitMQ, MongoDB,
+# Elasticsearch, Redis), taken from GoKubeDownscaler's sample namespace when
+# make demo builds the chart. Needs the operators: make -C rig operators.
 dataTier: false
 
 image: registry.k8s.io/pause:3.10

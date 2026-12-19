@@ -1,4 +1,4 @@
-# One demo environment. The Makefile sets the name, destination namespace,
+# One demo namespace. The Makefile sets the name, destination namespace,
 # chart version and values for each demo (upstream, fork, optout).
 apiVersion: argoproj.io/v1alpha1
 kind: Application

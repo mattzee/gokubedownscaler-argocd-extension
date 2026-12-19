@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pause and resume by clicking the extension in the rig's Argo CD, checking the real pods",
   "scripts": {
-    "test": "playwright test"
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"
