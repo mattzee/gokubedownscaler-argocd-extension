@@ -7,19 +7,19 @@ const status = (cluster: StatusInput) => deriveStatus({application: 'demo', name
 describe('deriveTransition', () => {
     const ready = {kind: 'Deployment', name: 'web', desired: 2, ready: 2};
     const comingUp = {kind: 'StatefulSet', name: 'data', desired: 2, ready: 0};
-    const notYetWoken = {kind: 'Deployment', name: 'worker', desired: 0, ready: 0, parked: true};
+    const notYetWoken = {kind: 'Deployment', name: 'worker', desired: 0, ready: 0, paused: true};
     const zeroByDesign = {kind: 'Deployment', name: 'off', desired: 0, ready: 0};
     test.each([
         ['on demand, everything ready: running', 'on-demand-up', [ready], 2, 0, ''],
-        ['start written, downscaler not yet acted: starting', 'on-demand-up', [ready, notYetWoken], 2, 0, 'starting'],
-        ['on demand, pods coming up: starting', 'on-demand-up', [ready, comingUp], 4, 0, 'starting'],
-        ['schedule opened, pods coming up: starting', 'scheduled-up', [comingUp], 2, 0, 'starting'],
-        ['pods coming up, some unschedulable: waiting for capacity', 'on-demand-up', [comingUp], 2, 2, 'starting-capacity'],
+        ['start written, downscaler not yet acted: starting', 'on-demand-up', [ready, notYetWoken], 2, 0, 'resuming'],
+        ['on demand, pods coming up: starting', 'on-demand-up', [ready, comingUp], 4, 0, 'resuming'],
+        ['schedule opened, pods coming up: starting', 'scheduled-up', [comingUp], 2, 0, 'resuming'],
+        ['pods coming up, some unschedulable: waiting for capacity', 'on-demand-up', [comingUp], 2, 2, 'resuming-capacity'],
         ['everything ready, a stray pod unschedulable: still running', 'on-demand-up', [ready], 3, 1, ''],
         ['a workload at zero by design is not a start in progress', 'scheduled-up', [ready, zeroByDesign], 2, 0, ''],
         ['no workloads at all: nothing to wait for', 'on-demand-up', [], 0, 0, ''],
-        ['parked, pods still terminating: parking', 'parked', [notYetWoken], 3, 0, 'parking'],
-        ['parked, every pod gone: parked', 'parked', [notYetWoken], 0, 0, ''],
+        ['paused, pods still terminating: pausing', 'paused', [notYetWoken], 3, 0, 'pausing'],
+        ['paused, every pod gone: paused', 'paused', [notYetWoken], 0, 0, ''],
         ['pinned never transitions', 'pinned', [comingUp], 2, 2, ''],
         ['misconfigured never transitions', 'misconfigured', [comingUp], 2, 0, ''],
         ['disabled never transitions', 'disabled', [comingUp], 2, 0, '']
@@ -29,15 +29,15 @@ describe('deriveTransition', () => {
 });
 
 describe('deriveStatus', () => {
-    test('on schedule, parked by schedule, on demand', () => {
+    test('on schedule, paused by schedule, on demand', () => {
         expect(status(fixtures.scheduled)).toMatchObject({state: 'scheduled-up', scheduledUp: true, comesDownAt: '2026-01-15T07:00:00Z', timezone: 'Pacific/Auckland'});
-        expect(status(fixtures.parked)).toMatchObject({state: 'parked', nextWake: '2026-07-15T20:00:00Z'});
+        expect(status(fixtures.paused)).toMatchObject({state: 'paused', nextWake: '2026-07-15T20:00:00Z'});
         expect(status(fixtures.ondemand)).toMatchObject({state: 'on-demand-up', onDemand: true, comesDownAt: '2026-07-15T12:00:00Z'});
     });
 
     test('an expired window counts as unset, so the schedule takes over with no sweeper', () => {
         const expired = (now: number) => span(now - 3 * HOUR, now - HOUR);
-        expect(status({now: JUL_NOW, annotations: {...fixtures.parked.annotations, [ANN.fu]: expired(JUL_NOW)}})).toMatchObject({state: 'parked'});
+        expect(status({now: JUL_NOW, annotations: {...fixtures.paused.annotations, [ANN.fu]: expired(JUL_NOW)}})).toMatchObject({state: 'paused'});
         expect(status({now: JAN_NOW, annotations: {...fixtures.scheduled.annotations, [ANN.fd]: expired(JAN_NOW)}})).toMatchObject({state: 'scheduled-up'});
     });
 
@@ -51,24 +51,24 @@ describe('deriveStatus', () => {
         expect(status(fixtures.misconfigured).state).toBe('misconfigured');
         const s = status({
             now: JUL_NOW,
-            annotations: {...fixtures.parked.annotations, [ANN.fu]: span(JUL_NOW - 3 * HOUR, JUL_NOW - HOUR), [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}
+            annotations: {...fixtures.paused.annotations, [ANN.fu]: span(JUL_NOW - 3 * HOUR, JUL_NOW - HOUR), [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}
         });
-        expect(s).toMatchObject({state: 'parked', nextWake: '2026-07-15T11:00:00Z'});
+        expect(s).toMatchObject({state: 'paused', nextWake: '2026-07-15T11:00:00Z'});
     });
 
     test('force-uptime "true" pins it up', () => {
         expect(status(fixtures.pinned)).toMatchObject({state: 'pinned', onDemand: true});
     });
 
-    test('force-downtime "true" is an open-ended park: parked until someone starts it, no scheduled wake', () => {
-        const s = status({now: JUL_NOW, annotations: {...fixtures.parked.annotations, [ANN.fd]: 'true'}});
-        expect(s).toMatchObject({state: 'parked', openEnded: true, nextWake: ''});
+    test('force-downtime "true" is an open-ended pause: paused until someone resumes it, no scheduled wake', () => {
+        const s = status({now: JUL_NOW, annotations: {...fixtures.paused.annotations, [ANN.fd]: 'true'}});
+        expect(s).toMatchObject({state: 'paused', openEnded: true, nextWake: ''});
         expect(s.warnings).toEqual([]);
     });
 
     test('the opt-in under its old name, environment-parking/enabled, still enables pause', () => {
-        const s = status({now: JUL_NOW, annotations: {[ANN.enabledLegacy]: 'true', [ANN.uptime]: fixtures.parked.annotations![ANN.uptime]}});
-        expect(s).toMatchObject({enabled: true, state: 'parked'});
+        const s = status({now: JUL_NOW, annotations: {[ANN.enabledLegacy]: 'true', [ANN.uptime]: fixtures.paused.annotations![ANN.uptime]}});
+        expect(s).toMatchObject({enabled: true, state: 'paused'});
     });
 
     test('not enabled, and a Namespace Argo does not track', () => {
@@ -78,7 +78,7 @@ describe('deriveStatus', () => {
 
     test('an unparseable schedule is a warning, not a crash', () => {
         const s = status({now: JUL_NOW, annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'weekdays 9 to 5'}});
-        expect(s.state).toBe('parked');
+        expect(s.state).toBe('paused');
         expect(s.warnings[0]).toMatch(/The schedule can't be read/);
     });
 });

@@ -1,10 +1,10 @@
-import {parkPlan} from '../core/plan';
-import {PARK_DURATIONS, UNTIL_WAKE} from './durations';
-import type {ParkingStatus} from '../core/status';
+import {pausePlan} from '../core/plan';
+import {PAUSE_DURATIONS, UNTIL_WAKE} from './durations';
+import type {PauseStatus} from '../core/status';
 import {schedDay, schedTime} from './format';
 
-export type Phase = 'scheduled' | 'ondemand' | 'parked' | 'misconfigured' | 'pinned' | 'parking' | 'starting' | 'starting-capacity' | 'unknown';
-export type Primary = 'start' | 'park' | 'clear' | 'none';
+export type Phase = 'scheduled' | 'ondemand' | 'paused' | 'misconfigured' | 'pinned' | 'pausing' | 'resuming' | 'resuming-capacity' | 'unknown';
+export type Primary = 'resume' | 'pause' | 'clear' | 'none';
 
 // Everything a renderer needs for one phase: colour, glyph, copy, and which
 // controls to offer.
@@ -16,31 +16,31 @@ export interface PhaseView {
     sub: string;
     detail: string;
     nextTransition: string;
-    showStart: boolean;
+    showResume: boolean;
     showMisconfig: boolean;
-    showParkLink: boolean;
-    startTitle: string;
-    startNote: string;
+    showPauseLink: boolean;
+    resumeTitle: string;
+    resumeNote: string;
     actionLabel: string;
     actionBg: string;
     actionColor: string;
     primary: Primary;
-    // How park can end: until the schedule wakes it (when it will), a preset,
-    // or indefinitely. Empty where the phase offers no park choice.
-    parkOptions: string[];
-    parkDefault: string;
-    parkNote: string;
+    // How pause can end: until the schedule wakes it (when it will), a preset,
+    // or indefinitely. Empty where the phase offers no pause choice.
+    pauseOptions: string[];
+    pauseDefault: string;
+    pauseNote: string;
     // The until-resume choice shown as the time it ends, e.g. "Until Fri, 08:00 NZDT".
     untilLabel: string;
-    // A park or on-demand window is set: offer to clear it and follow the schedule.
+    // A pause or on-demand window is set: offer to clear it and follow the schedule.
     showScheduleLink: boolean;
 }
 
 // view() also accepts a partial status, and a state or transition it does not
 // know.
-export type ViewInput = Partial<Omit<ParkingStatus, 'state' | 'transition'>> & {state?: string; transition?: string};
+export type ViewInput = Partial<Omit<PauseStatus, 'state' | 'transition'>> & {state?: string; transition?: string};
 
-// An unrecognised, missing or empty state must not show as "parked": that is
+// An unrecognised, missing or empty state must not show as "paused": that is
 // a factual claim (workloads at zero) the UI cannot stand behind.
 export function phaseOf(state: string | undefined): Phase {
     switch (state) {
@@ -48,8 +48,8 @@ export function phaseOf(state: string | undefined): Phase {
             return 'scheduled';
         case 'on-demand-up':
             return 'ondemand';
-        case 'parked':
-            return 'parked';
+        case 'paused':
+            return 'paused';
         case 'misconfigured':
             return 'misconfigured';
         case 'pinned':
@@ -60,7 +60,7 @@ export function phaseOf(state: string | undefined): Phase {
 }
 
 // The phase for a status, and its colour, glyph and copy, filled in from the
-// status fields. The in-between phases (parking, starting, starting-capacity)
+// status fields. The in-between phases (pausing, resuming, resuming-capacity)
 // come from status.transition.
 export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     let phase = phaseOf(status.state);
@@ -68,11 +68,11 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     // says whether the cluster has caught up. Argo tree health cannot answer
     // that: a workload scaled to zero still reports Healthy.
     const t = status.transition;
-    if (t === 'parking' || t === 'starting' || t === 'starting-capacity') {
+    if (t === 'pausing' || t === 'resuming' || t === 'resuming-capacity') {
         phase = t;
-    } else if (t === undefined && phase === 'parked' && typeof status.runningPods === 'number' && status.runningPods > 0) {
-        // No transition recorded: infer parking from the pod count.
-        phase = 'parking';
+    } else if (t === undefined && phase === 'paused' && typeof status.runningPods === 'number' && status.runningPods > 0) {
+        // No transition recorded: infer pausing from the pod count.
+        phase = 'pausing';
     }
     const tz = status.timezone || '';
     const comesDown = status.comesDownAt ? schedTime(status.comesDownAt, tz) : '';
@@ -87,26 +87,26 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         sub: '',
         detail: '',
         nextTransition: '',
-        showStart: false,
+        showResume: false,
         showMisconfig: false,
-        showParkLink: false,
-        startTitle: '',
-        startNote: '',
+        showPauseLink: false,
+        resumeTitle: '',
+        resumeNote: '',
         actionLabel: '',
         actionBg: '#00A2B3',
         actionColor: '#F8FBFB',
-        primary: 'start',
-        parkOptions: [],
-        parkDefault: '',
-        parkNote: '',
+        primary: 'resume',
+        pauseOptions: [],
+        pauseDefault: '',
+        pauseNote: '',
         untilLabel: '',
         showScheduleLink: false
     };
-    const plan = parkPlan(status, now);
+    const plan = pausePlan(status, now);
     const wakeAhead = plan.kind === 'until';
     base.untilLabel = plan.kind === 'until' ? `Until ${schedDay(new Date(plan.until * 1000).toISOString(), tz)}` : '';
-    const parkOptions = wakeAhead ? [UNTIL_WAKE, ...PARK_DURATIONS] : PARK_DURATIONS;
-    const parkDefault = wakeAhead ? UNTIL_WAKE : '2h';
+    const pauseOptions = wakeAhead ? [UNTIL_WAKE, ...PAUSE_DURATIONS] : PAUSE_DURATIONS;
+    const pauseDefault = wakeAhead ? UNTIL_WAKE : '2h';
 
     if (phase === 'scheduled') {
         return Object.assign(base, {
@@ -120,10 +120,10 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             nextTransition: comesDown ? `${comesDown}, pauses` : 'None, it always runs',
             actionLabel: 'PAUSE',
             actionBg: '#6D7F8B',
-            primary: 'park',
-            parkOptions,
-            parkDefault,
-            parkNote: wakeAhead
+            primary: 'pause',
+            pauseOptions,
+            pauseDefault,
+            pauseNote: wakeAhead
                 ? 'Pick how long to keep it paused. The first choice pauses it until its schedule next starts it. Indefinitely keeps it paused until someone resumes it.'
                 : comesDown
                   ? 'Its schedule starts it again in under 2 minutes, so pick how long to pause it for. Indefinitely keeps it paused until someone resumes it.'
@@ -140,16 +140,16 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
                 ? `Someone resumed it outside its scheduled hours. It keeps running until ${comesDown}, then pauses itself again.`
                 : 'Someone resumed it outside its scheduled hours.',
             nextTransition: comesDown ? `${comesDown}, pauses` : 'None',
-            showStart: true,
-            startTitle: 'KEEP IT RUNNING FOR',
-            startNote: 'The time counts from now, not from when it was due to pause.',
-            showParkLink: true,
+            showResume: true,
+            resumeTitle: 'KEEP IT RUNNING FOR',
+            resumeNote: 'The time counts from now, not from when it was due to pause.',
+            showPauseLink: true,
             showScheduleLink: true,
             actionLabel: 'KEEP RUNNING',
             actionBg: '#00A2B3',
-            primary: 'start',
+            primary: 'resume',
             // "Pause it instead": until the schedule resumes it, or for the chosen preset.
-            parkDefault: wakeAhead ? UNTIL_WAKE : ''
+            pauseDefault: wakeAhead ? UNTIL_WAKE : ''
         });
     }
     if (phase === 'misconfigured' || phase === 'pinned') {
@@ -170,41 +170,41 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             primary: 'clear'
         });
     }
-    if (phase === 'starting' || phase === 'starting-capacity') {
+    if (phase === 'resuming' || phase === 'resuming-capacity') {
         // Told to be up, not all there yet. Waiting for a node takes minutes
         // rather than seconds, so it gets its own glyph and caption.
         const ws = status.workloads || [];
-        const done = ws.filter(w => !w.parked && w.ready >= w.desired).length;
-        const capacity = phase === 'starting-capacity';
+        const done = ws.filter(w => !w.paused && w.ready >= w.desired).length;
+        const capacity = phase === 'resuming-capacity';
         return Object.assign(base, {
             color: '#0DADEA',
-            icon: capacity ? 'fa-hourglass-half' : 'fa-circle-notch parking-spin',
+            icon: capacity ? 'fa-hourglass-half' : 'fa-circle-notch pause-spin',
             label: 'Resuming',
             sub: capacity ? 'Waiting for the cluster to make room for some services.' : ws.length ? `${done} of ${ws.length} services ready.` : 'Starting its services again.',
             detail: capacity
                 ? 'Some services are waiting for the cluster to add another machine. That usually takes a few minutes, longer than a normal resume. It shows Running once everything is ready.'
                 : 'Its services are starting again. It shows Running once everything is ready, usually within a few minutes.',
             nextTransition: comesDown ? `${comesDown}, pauses` : 'None',
-            showStart: false,
+            showResume: false,
             actionLabel: '',
             primary: 'none'
         });
     }
-    if (phase === 'parking') {
+    if (phase === 'pausing') {
         // The pause is written but the cluster has not caught up. First the
         // downscaler has to scan and scale the workloads to zero; then their pods
         // terminate. The tree, not the annotation, says which.
         const waiting = (status.workloads || []).filter(w => w.desired > 0).length;
         return Object.assign(base, {
             color: '#0DADEA',
-            icon: 'fa-circle-notch parking-spin',
+            icon: 'fa-circle-notch pause-spin',
             label: 'Pausing',
             sub: waiting ? `Stopping ${waiting} service${waiting === 1 ? '' : 's'}.` : 'Stopping. Some services are still shutting down.',
             detail: waiting
                 ? 'The pause is saved. Its services stop within a minute or two, and it shows Paused once everything has stopped.'
                 : 'Its services have been told to stop and are shutting down. It shows Paused once everything has stopped.',
             nextTransition: wake ? `${wake}, resumes` : 'None',
-            showStart: false,
+            showResume: false,
             actionLabel: '',
             primary: 'none'
         });
@@ -217,7 +217,7 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             sub: "This panel can't read its current state.",
             detail: "This panel can't tell whether the namespace is running or paused. Check the namespace in Argo CD, or ask your platform team.",
             nextTransition: 'None',
-            showStart: false,
+            showResume: false,
             actionLabel: '',
             primary: 'none'
         });
@@ -234,13 +234,13 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
               ? `Its services are stopped. It starts again on its own at ${wake}.`
               : 'Its services are stopped, and its schedule never starts them. Resume it when you need it.',
         nextTransition: status.openEnded ? 'None, it stays paused until someone resumes it' : wake ? `${wake}, resumes` : 'None',
-        showStart: true,
-        startTitle: 'RESUME IT NOW FOR',
-        startNote: 'It takes about three minutes to be ready, and pauses itself again when the time is up.',
+        showResume: true,
+        resumeTitle: 'RESUME IT NOW FOR',
+        resumeNote: 'It takes about three minutes to be ready, and pauses itself again when the time is up.',
         // Paused by a pause window rather than by the schedule.
         showScheduleLink: !!status.forceDowntime,
         actionLabel: 'RESUME',
         actionBg: '#00A2B3',
-        primary: 'start'
+        primary: 'resume'
     });
 }

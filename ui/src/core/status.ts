@@ -6,12 +6,12 @@ import {iso, MIN} from './time';
 import {byKindName, podCounts, workloadOf, type Workload} from './workloads';
 
 // State is intent, read from the namespace's annotations.
-export type ParkingState = 'disabled' | 'scheduled-up' | 'on-demand-up' | 'parked' | 'pinned' | 'misconfigured';
+export type PauseState = 'disabled' | 'scheduled-up' | 'on-demand-up' | 'paused' | 'pinned' | 'misconfigured';
 
 // Transition is whether the cluster has caught up with the state.
-export type Transition = 'starting' | 'starting-capacity' | 'parking' | '';
+export type Transition = 'resuming' | 'resuming-capacity' | 'pausing' | '';
 
-export interface ParkingStatus {
+export interface PauseStatus {
     application: string;
     namespace: string;
     tracked: boolean;
@@ -21,11 +21,11 @@ export interface ParkingStatus {
     forceUptime: string;
     forceDowntime: string;
     scheduledUp: boolean;
-    state: ParkingState | '';
+    state: PauseState | '';
     onDemand: boolean;
     comesDownAt: string;
     nextWake: string;
-    // Parked by force-downtime "true": until someone starts it or sends it back to the schedule.
+    // Paused by force-downtime "true": until someone resumes it or sends it back to the schedule.
     openEnded: boolean;
     runningPods: number;
     pendingPods: number;
@@ -45,26 +45,26 @@ export interface StatusInput {
     pods?: ResourceNode[];
 }
 
-type TransitionWorkload = Pick<Workload, 'desired' | 'ready'> & {parked?: boolean};
+type TransitionWorkload = Pick<Workload, 'desired' | 'ready'> & {paused?: boolean};
 
 // The in-between states the annotations alone cannot show: told to be up while
-// workloads are still coming up, or parked while pods still run.
+// workloads are still coming up, or paused while pods still run.
 export function deriveTransition(state: string, workloads: TransitionWorkload[] | null | undefined, runningPods: number, unschedulablePods: number): Transition {
     if (state === 'scheduled-up' || state === 'on-demand-up') {
-        if ((workloads || []).some(w => w.parked || w.ready < w.desired)) {
-            return unschedulablePods > 0 ? 'starting-capacity' : 'starting';
+        if ((workloads || []).some(w => w.paused || w.ready < w.desired)) {
+            return unschedulablePods > 0 ? 'resuming-capacity' : 'resuming';
         }
-    } else if (state === 'parked' && runningPods > 0) {
-        return 'parking';
+    } else if (state === 'paused' && runningPods > 0) {
+        return 'pausing';
     }
     return '';
 }
 
 // The whole status in one object for the renderers.
-export function deriveStatus(inp: StatusInput): ParkingStatus {
+export function deriveStatus(inp: StatusInput): PauseStatus {
     const ann = inp.annotations || {};
     const now = inp.now == null ? Date.now() : inp.now;
-    const st: ParkingStatus = {
+    const st: PauseStatus = {
         application: inp.application || '',
         namespace: inp.namespace || '',
         tracked: inp.tracked !== false,
@@ -116,11 +116,11 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         st.warnings.push('It has been told to stay running and to stay paused at the same time, so nothing changes until one setting is removed.');
     } else if (fd.active) {
         if (fd.absolute) {
-            st.state = 'parked';
+            st.state = 'paused';
             st.nextWake = iso(fd.to);
         } else if (fd.pinned && !fd.relative) {
-            // "true" or "always": an open-ended park.
-            st.state = 'parked';
+            // "true" or "always": an open-ended pause.
+            st.state = 'paused';
             st.openEnded = true;
         } else {
             st.state = 'pinned';
@@ -153,9 +153,9 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         const down = nextScheduledDown(ws, now);
         if (down != null) st.comesDownAt = iso(down);
     } else {
-        st.state = 'parked';
+        st.state = 'paused';
     }
-    if (st.state === 'parked' && !st.nextWake && !st.openEnded) {
+    if (st.state === 'paused' && !st.nextWake && !st.openEnded) {
         const next = nextUptimeStart(ws, now + MIN);
         if (next != null) st.nextWake = iso(next);
     }

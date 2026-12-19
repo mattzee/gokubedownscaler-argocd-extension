@@ -1,15 +1,15 @@
 import {expect, test} from 'vitest';
 import type {KubeObject} from '../../src/types/argo';
 import {podCounts, workloadOf} from '../../src/core/workloads';
-import {ANN, deploy, parkedDeploy, pod, sts} from '../fixtures';
+import {ANN, deploy, pausedDeploy, pod, sts} from '../fixtures';
 
-test('workloadOf: a stale original-replicas on a running workload is not parked', () => {
+test('workloadOf: a stale original-replicas on a running workload is not paused', () => {
     // Seen in testing: rabbitmq-server and redis at 1/1 still carrying the annotation.
-    expect(workloadOf(sts('rabbitmq-server', 1, 1, {[ANN.orig]: '1'}))).toMatchObject({desired: 1, ready: 1, parked: false});
-    expect(workloadOf(parkedDeploy('web', 2))).toMatchObject({desired: 0, parked: true});
+    expect(workloadOf(sts('rabbitmq-server', 1, 1, {[ANN.orig]: '1'}))).toMatchObject({desired: 1, ready: 1, paused: false});
+    expect(workloadOf(pausedDeploy('web', 2))).toMatchObject({desired: 0, paused: true});
 });
 
-test('workloadOf: CloudNativePG hibernation is parked; unset replicas means 1', () => {
+test('workloadOf: CloudNativePG hibernation is paused; unset replicas means 1', () => {
     const cnpg: KubeObject = {
         apiVersion: 'postgresql.cnpg.io/v1',
         kind: 'Cluster',
@@ -17,7 +17,7 @@ test('workloadOf: CloudNativePG hibernation is parked; unset replicas means 1', 
         spec: {instances: 3},
         status: {readyInstances: 0}
     };
-    expect(workloadOf(cnpg)).toMatchObject({kind: 'Cluster', desired: 0, parked: true});
+    expect(workloadOf(cnpg)).toMatchObject({kind: 'Cluster', desired: 0, paused: true});
     const d = deploy('web', 1, 1);
     delete d.spec!.replicas;
     expect(workloadOf(d)).toMatchObject({desired: 1});

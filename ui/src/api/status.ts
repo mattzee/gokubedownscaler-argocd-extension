@@ -1,6 +1,6 @@
 import {pauseEnabled} from '../core/annotations';
-import {parkPlan} from '../core/plan';
-import {deriveStatus, type ParkingStatus} from '../core/status';
+import {pausePlan} from '../core/plan';
+import {deriveStatus, type PauseStatus} from '../core/status';
 import {endOfDay, viewerZone} from '../core/time';
 import type {Application, KubeObject} from '../types/argo';
 import {destNamespace, getResource, getTree, runAction, type ActionParams, type ArgoError} from './client';
@@ -8,7 +8,7 @@ import {destNamespace, getResource, getTree, runAction, type ActionParams, type 
 const WORKLOAD_KINDS: Record<string, boolean> = {'apps/Deployment': true, 'apps/StatefulSet': true, 'postgresql.cnpg.io/Cluster': true};
 const notTracked = (err: ArgoError | null | undefined) => err && (err.status === 404 || /not found as part of application/i.test(err.message || ''));
 
-export async function getStatus(app: Application): Promise<ParkingStatus> {
+export async function getStatus(app: Application): Promise<PauseStatus> {
     const ns = destNamespace(app);
     const name = app && app.metadata ? app.metadata.name : '';
     if (!ns) throw new Error("This Application doesn't name a namespace, so there is nothing to pause.");
@@ -39,11 +39,11 @@ export async function getStatus(app: Application): Promise<ParkingStatus> {
 
 // A window for a preset. End of day goes as an explicit end in the schedule's
 // zone, because the Lua sandbox has no timezone data to work it out.
-function presetParams(status: Partial<ParkingStatus> | null | undefined, code: string): ActionParams {
+function presetParams(status: Partial<PauseStatus> | null | undefined, code: string): ActionParams {
     return code === 'eod' ? {until: Math.floor(endOfDay(Date.now(), (status && status.timezone) || viewerZone()) / 1000)} : {duration: code || '1h'};
 }
 
-export function doStart(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string): Promise<ParkingStatus> {
+export function doResume(app: Application, status: Partial<PauseStatus> | null | undefined, code: string): Promise<PauseStatus> {
     return runAction(app, 'resume', presetParams(status, code)).then(() => getStatus(app));
 }
 
@@ -51,12 +51,12 @@ export function doStart(app: Application, status: Partial<ParkingStatus> | null 
 // until someone resumes it ("open"). With no resume ahead, "wake" falls back to
 // the preset given, else 1h: pause writes an unbounded window only when "open"
 // was chosen.
-export function doPark(app: Application, status: Partial<ParkingStatus> | null | undefined, code: string, fallback?: string): Promise<ParkingStatus> {
+export function doPause(app: Application, status: Partial<PauseStatus> | null | undefined, code: string, fallback?: string): Promise<PauseStatus> {
     let params: ActionParams;
     if (code === 'open') {
         params = {duration: 'open'};
     } else if (code === 'wake') {
-        const plan = parkPlan(status || {}, Date.now());
+        const plan = pausePlan(status || {}, Date.now());
         params = plan.kind === 'until' ? {until: plan.until} : presetParams(status, fallback || '1h');
     } else {
         params = presetParams(status, code);
@@ -64,7 +64,7 @@ export function doPark(app: Application, status: Partial<ParkingStatus> | null |
     return runAction(app, 'pause', params).then(() => getStatus(app));
 }
 
-export const doClear = (app: Application): Promise<ParkingStatus> => runAction(app, 'clear').then(() => getStatus(app));
+export const doClear = (app: Application): Promise<PauseStatus> => runAction(app, 'clear').then(() => getStatus(app));
 
 // Synchronous, and only the Application to go on. Pause needs the Namespace
 // declared in the Application (it is the resource the actions run on), so offer

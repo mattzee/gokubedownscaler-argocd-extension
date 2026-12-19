@@ -1,5 +1,5 @@
 import * as React from 'react';
-import {useParking} from '../state/useParking';
+import {usePause} from '../state/usePause';
 import type {StatusPanelProps} from '../types/extensions';
 import {glyph, interactive, PanelLabel} from './parts';
 import {view} from './view';
@@ -12,7 +12,7 @@ function HeaderRow({children}: {children: React.ReactNode}) {
 
 // The status-panel item: a PAUSE pill that opens the flyout.
 export function StatusPanel({application, openFlyout}: StatusPanelProps) {
-    const {status, error} = useParking(application);
+    const {status, error} = usePause(application);
 
     // Loading and error render inside the same Argo item structure as the
     // siblings, so they inherit Argo's font and the item's type scale. The error

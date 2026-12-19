@@ -23,5 +23,5 @@ if (window.extensionsAPI) {
     window.extensionsAPI.registerStatusPanelExtension(StatusPanel, 'Pause', 'environment-parking', Flyout);
     window.extensionsAPI.registerAppViewExtension(AppView, 'Pause', 'fa-pause-circle', shouldDisplay);
 } else {
-    console.error('parking extension: window.extensionsAPI not present');
+    console.error('pause extension: window.extensionsAPI not present');
 }

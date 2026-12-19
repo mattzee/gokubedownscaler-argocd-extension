@@ -16,7 +16,7 @@ export interface UptimeWindow {
 
 // The downscaler's relative timespan, "Mon-Fri 08:00-20:00 Pacific/Auckland",
 // comma-separated for several. It answers "when does it next come up" for the
-// display, and also sets the `until` that park-now writes. The downscaler, not
+// display, and also sets the `until` that pause-now writes. The downscaler, not
 // this parser, decides scaling.
 function parseDays(s: string): [number, number] {
     const parts = s.toLowerCase().split('-');
@@ -76,7 +76,7 @@ export function nextScheduledDown(ws: UptimeWindow[], from: number): number | nu
     return null;
 }
 
-// Park-now's question: parked now, when does the schedule bring it back?
+// Pause-now's question: paused now, when does the schedule bring it back?
 // Null for an always-up schedule (never goes down) and a never-matching one.
 export function nextScheduledWake(ws: UptimeWindow[], from: number): number | null {
     if (!ws.length) return null;

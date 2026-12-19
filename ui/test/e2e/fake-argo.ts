@@ -4,7 +4,7 @@
 //   GET  /api/v1/applications/{app}/resource-tree   pods and workload refs
 //   POST /api/v1/applications/{app}/resource/actions/v2
 // Actions change the fixture's annotations the way the Lua does (start sets
-// force-uptime and drops force-downtime, park the reverse, clear drops both),
+// force-uptime and drops force-downtime, pause the reverse, clear drops both),
 // using the fixture's fixed clock, so the next poll sees the result.
 
 import type {Page, Route} from '@playwright/test';
@@ -38,7 +38,7 @@ export interface RecordedAction {
 export interface FakeArgo {
     cluster: StatusInput;
     now: number;
-    calls: {start: number; park: number; clear: number; namespaceReads: number; actions: RecordedAction[]; [action: string]: number | RecordedAction[]};
+    calls: {resume: number; pause: number; clear: number; namespaceReads: number; actions: RecordedAction[]; [action: string]: number | RecordedAction[]};
     failReads: boolean;
 }
 
@@ -47,7 +47,7 @@ export async function fakeArgo(page: Page, cluster: StatusInput, opts?: FakeOpti
     const state: FakeArgo = {
         cluster: JSON.parse(JSON.stringify(cluster)),
         now: cluster.now == null ? Date.now() : cluster.now,
-        calls: {start: 0, park: 0, clear: 0, namespaceReads: 0, actions: []},
+        calls: {resume: 0, pause: 0, clear: 0, namespaceReads: 0, actions: []},
         failReads: false
     };
     if (cluster.now != null) await page.clock.setFixedTime(new Date(cluster.now));

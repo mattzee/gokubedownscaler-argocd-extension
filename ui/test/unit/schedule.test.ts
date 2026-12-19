@@ -42,7 +42,7 @@ describe('schedule', () => {
     test('NZ daylight time: wall-clock windows hold across the September change', () => {
         // NZ moves to NZDT on 2026-09-27, 02:00 → 03:00. 10:00 NZDT that Sunday is 21:00 UTC Saturday.
         expect(isUp(parseUptime('Mon-Sun 09:00-17:00 Pacific/Auckland'), T('2026-09-26T21:00:00Z'))).toBe(true);
-        // Parked on Saturday in NZST, wakes Monday 09:00 NZDT = Sunday 20:00 UTC.
+        // Paused on Saturday in NZST, wakes Monday 09:00 NZDT = Sunday 20:00 UTC.
         expect(nextUptimeStart(parseUptime('Mon-Fri 09:00-17:00 Pacific/Auckland'), T('2026-09-26T00:00:00Z'))).toBe(T('2026-09-27T20:00:00Z'));
     });
 

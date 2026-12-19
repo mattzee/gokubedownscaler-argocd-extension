@@ -20,20 +20,20 @@ export function installHarness(mount) {
             registered.appView = {component, title, icon, shouldDisplay};
         }
     };
-    window.__parking = {registered, flyoutOpened: 0, loaded: false};
+    window.__pause = {registered, flyoutOpened: 0, loaded: false};
 
     // Mount one registered component with an Application. Mounting the same
     // kind again re-renders the same root with the new props, as Argo does
     // when its watch stream hands down a fresh Application object.
     let current = null;
-    window.__mountParking = function (kind, application) {
+    window.__mountPause = function (kind, application) {
         const reg = registered[kind];
         if (!reg || !reg.component) throw new Error('not registered: ' + kind);
         const props = {
             application,
             tree: {nodes: []},
             openFlyout: () => {
-                window.__parking.flyoutOpened++;
+                window.__pause.flyoutOpened++;
             }
         };
         const element = window.React.createElement(reg.component, props);
@@ -53,5 +53,5 @@ export async function loadExtension() {
     const script = document.createElement('script');
     script.textContent = framing === 'try' ? `try {\n${src}\n} catch (e) {\n  console.error(e);\n}` : src;
     document.head.appendChild(script);
-    window.__parking.loaded = true;
+    window.__pause.loaded = true;
 }

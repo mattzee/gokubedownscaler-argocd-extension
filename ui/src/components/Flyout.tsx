@@ -1,6 +1,6 @@
 import * as React from 'react';
-import {doClear, doPark, doStart} from '../api/status';
-import {useParking} from '../state/useParking';
+import {doClear, doPause, doResume} from '../api/status';
+import {usePause} from '../state/usePause';
 import type {FlyoutProps} from '../types/extensions';
 import {DUR_CODE, DURATIONS, forOrUntil, INDEFINITELY, UNTIL_WAKE} from './durations';
 import {FONT, glyph, interactive, NoticeBanner} from './parts';
@@ -27,17 +27,17 @@ function ScheduleRow({k, v, last}: {k: string; v: string; last?: boolean}) {
 
 // The 640px flyout: the full state and the on-demand controls.
 export function Flyout({application}: FlyoutProps) {
-    const {status, error, busy, notice, act} = useParking(application);
+    const {status, error, busy, notice, act} = usePause(application);
     const [chosen, setChosen] = React.useState('2h');
     // How pause should end; until chosen, the phase's default.
-    const [parkChoice, setParkChoice] = React.useState<string | null>(null);
+    const [pauseChoice, setPauseChoice] = React.useState<string | null>(null);
 
     if (!status) {
         return <div style={{fontFamily: FONT, padding: '30px', color: '#8FA4B1'}}>{error || 'Loading…'}</div>;
     }
     const p = view(status);
-    const park = parkChoice && p.parkOptions.includes(parkChoice) ? parkChoice : p.parkDefault;
-    const parkLabel = (choice: string) =>
+    const pause = pauseChoice && p.pauseOptions.includes(pauseChoice) ? pauseChoice : p.pauseDefault;
+    const pauseLabel = (choice: string) =>
         (choice === UNTIL_WAKE
             ? `PAUSE ${p.untilLabel || 'until the schedule resumes it'}`
             : choice === INDEFINITELY
@@ -48,8 +48,8 @@ export function Flyout({application}: FlyoutProps) {
         ).toUpperCase();
 
     const runPrimary = () => {
-        if (p.primary === 'start') act((a, s) => doStart(a, s, DUR_CODE[chosen] || '1h'), 'start');
-        else if (p.primary === 'park') act((a, s) => doPark(a, s, DUR_CODE[park] || 'wake'), 'park');
+        if (p.primary === 'resume') act((a, s) => doResume(a, s, DUR_CODE[chosen] || '1h'), 'resume');
+        else if (p.primary === 'pause') act((a, s) => doPause(a, s, DUR_CODE[pause] || 'wake'), 'pause');
         // Clearing a misconfigured or pinned namespace removes both force keys.
         else if (p.primary === 'clear') act(doClear, 'clear');
     };
@@ -118,7 +118,7 @@ export function Flyout({application}: FlyoutProps) {
                         <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
                     </div>
                     <div style={{fontSize: '14px', color: '#495763', marginTop: '9px', lineHeight: 1.5}}>{p.detail}</div>
-                    {p.showParkLink && (
+                    {p.showPauseLink && (
                         <div style={{marginTop: '11px'}}>
                             <a
                                 // The secondary action is gated on busy too, like the footer.
@@ -128,8 +128,8 @@ export function Flyout({application}: FlyoutProps) {
                                     cursor: busy ? 'default' : 'pointer',
                                     opacity: busy ? 0.6 : 1
                                 }}
-                                {...interactive(busy ? null : () => act((a, s) => doPark(a, s, p.parkDefault === UNTIL_WAKE ? 'wake' : DUR_CODE[chosen] || '1h'), 'park'))}>
-                                {p.parkDefault === UNTIL_WAKE ? 'Pause it now instead ›' : `Pause for ${chosen} instead ›`}
+                                {...interactive(busy ? null : () => act((a, s) => doPause(a, s, p.pauseDefault === UNTIL_WAKE ? 'wake' : DUR_CODE[chosen] || '1h'), 'pause'))}>
+                                {p.pauseDefault === UNTIL_WAKE ? 'Pause it now instead ›' : `Pause for ${chosen} instead ›`}
                             </a>
                         </div>
                     )}
@@ -182,19 +182,19 @@ export function Flyout({application}: FlyoutProps) {
                     </div>
                 )}
                 {/* resume / extend presets */}
-                {p.showStart && (
+                {p.showResume && (
                     <div>
-                        <div style={sectionTitle}>{p.startTitle}</div>
+                        <div style={sectionTitle}>{p.resumeTitle}</div>
                         <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(d => presetPill(d, chosen, setChosen))}</div>
-                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.startNote}</div>
+                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.resumeNote}</div>
                     </div>
                 )}
                 {/* how pause should end */}
-                {p.parkOptions.length > 0 && (
+                {p.pauseOptions.length > 0 && (
                     <div>
                         <div style={sectionTitle}>PAUSE FOR</div>
-                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{p.parkOptions.map(o => presetPill(o, park, setParkChoice))}</div>
-                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.parkNote}</div>
+                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{p.pauseOptions.map(o => presetPill(o, pause, setPauseChoice))}</div>
+                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.pauseNote}</div>
                     </div>
                 )}
                 {/* the action, right under its choices (a footer pinned to the bottom
@@ -214,10 +214,10 @@ export function Flyout({application}: FlyoutProps) {
                                 color: p.actionColor,
                                 background: p.actionBg
                             }}>
-                            {p.primary === 'start' && (p.phase === 'parked' || p.phase === 'ondemand')
+                            {p.primary === 'resume' && (p.phase === 'paused' || p.phase === 'ondemand')
                                 ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()
-                                : p.primary === 'park'
-                                  ? parkLabel(park)
+                                : p.primary === 'pause'
+                                  ? pauseLabel(pause)
                                   : p.actionLabel}
                         </div>
                     </div>

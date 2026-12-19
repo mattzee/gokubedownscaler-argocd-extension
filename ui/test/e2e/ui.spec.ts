@@ -14,8 +14,8 @@ type Kind = 'statusPanel' | 'flyout' | 'appView';
 interface HarnessWindow {
     React: {version: string};
     ReactJSXRuntime?: unknown;
-    __parking?: {loaded: boolean; registered: Record<Kind, unknown>};
-    __mountParking(kind: Kind, application: unknown): void;
+    __pause?: {loaded: boolean; registered: Record<Kind, unknown>};
+    __mountPause(kind: Kind, application: unknown): void;
 }
 
 async function open(page: Page, kind: Kind) {
@@ -23,9 +23,9 @@ async function open(page: Page, kind: Kind) {
     await page.goto(`/test/e2e/harness.html?react=${react}&framing=${framing}`);
     await page.waitForFunction(k => {
         const w = window as unknown as HarnessWindow;
-        return !!(w.__parking && w.__parking.registered[k]);
+        return !!(w.__pause && w.__pause.registered[k]);
     }, kind);
-    await page.evaluate(({kind, application}) => (window as unknown as HarnessWindow).__mountParking(kind, application), {kind, application});
+    await page.evaluate(({kind, application}) => (window as unknown as HarnessWindow).__mountPause(kind, application), {kind, application});
 }
 
 // Serve `cluster`, mount `kind`, return the fake's state (calls, cluster).
@@ -54,7 +54,7 @@ test.afterEach(() => {
 
 // ---- harness --------------------------------------------------------------------
 test('the harness runs the React version and globals Argo CD ships for this project', async ({page}) => {
-    await mount(page, 'statusPanel', fixtures.parked);
+    await mount(page, 'statusPanel', fixtures.paused);
     const got = await page.evaluate(() => {
         const w = window as unknown as HarnessWindow;
         return {version: w.React.version, jsxRuntime: 'ReactJSXRuntime' in w};
@@ -67,13 +67,13 @@ test('the harness runs the React version and globals Argo CD ships for this proj
 test('scheduled time renders in the policy zone with an NZ abbreviation (DST)', async ({page}) => {
     await mount(page, 'flyout', fixtures.scheduled);
     const body = page.locator('#root');
-    // Parks at 20:00 on a January day: NZDT.
+    // Pauses at 20:00 on a January day: NZDT.
     await expect(body).toContainText('20:00 NZDT');
     await expect(body).not.toContainText('undefined');
 });
 
 test('paused resume time uses NZST in July and never renders unlabelled', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parked); // Wed 22:00 → resumes Thu 08:00
+    await mount(page, 'flyout', fixtures.paused); // Wed 22:00 → resumes Thu 08:00
     await expect(page.locator('#root')).toContainText(/Thu.*08:00 NZST/);
 });
 
@@ -101,7 +101,7 @@ test("a Namespace missing from the Application's Git source says how to fix it",
 
 // ---- AppView ON DEMAND card is phase-driven ---------------------------------------
 test('End of day buttons say UNTIL, not FOR, in the flyout and the AppView', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     await page.getByRole('radio', {name: 'End of day'}).click();
     await expect(page.getByRole('button', {name: 'RESUME UNTIL END OF DAY'})).toBeVisible();
     await mount(page, 'appView', fixtures.ondemand);
@@ -116,7 +116,7 @@ test('on an on-demand namespace, AppView offers to extend the window', async ({p
 });
 
 test('AppView offers RESUME only when the phase allows it (paused)', async ({page}) => {
-    await mount(page, 'appView', fixtures.parked);
+    await mount(page, 'appView', fixtures.paused);
     await expect(page.getByRole('button', {name: 'RESUME IT NOW FOR 2H'})).toBeVisible();
 });
 
@@ -131,7 +131,7 @@ test('AppView hides RESUME on a misconfigured namespace', async ({page}) => {
 test('two clicks in one task while a resume is in flight fire exactly one resume action', async ({page}) => {
     // Both clicks are dispatched before React re-renders, so the second one
     // still finds the control live and only the in-flight guard can stop it.
-    const fake = await mount(page, 'appView', fixtures.parked, {actionDelayMs: 500});
+    const fake = await mount(page, 'appView', fixtures.paused, {actionDelayMs: 500});
     await page.getByRole('button', {name: /RESUME IT NOW FOR/}).evaluate(el => {
         (el as HTMLElement).click();
         (el as HTMLElement).click();
@@ -141,21 +141,21 @@ test('two clicks in one task while a resume is in flight fire exactly one resume
 });
 
 test('AppView renders the action feedback banner after RESUME', async ({page}) => {
-    await mount(page, 'appView', fixtures.parked);
+    await mount(page, 'appView', fixtures.paused);
     await page.getByRole('button', {name: /RESUME IT NOW FOR/}).click();
     await expect(page.locator('#root')).toContainText('Resume saved. Its services start within a minute or two.');
 });
 
 // ---- actions: what each control asks Argo to run ------------------------------------
 test('actions: RESUME FOR 2h runs resume with the 2h preset on the Namespace', async ({page}) => {
-    const fake = await mount(page, 'flyout', fixtures.parked);
+    const fake = await mount(page, 'flyout', fixtures.paused);
     await page.getByRole('button', {name: /RESUME FOR 2H/i}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0]).toEqual({action: 'resume', params: {duration: '2h'}, resourceName: 'team-a-dev', kind: 'Namespace'});
 });
 
 test("actions: End of day runs resume until midnight in the schedule's zone", async ({page}) => {
-    const fake = await mount(page, 'flyout', fixtures.parked); // Wed 22:00 NZST
+    const fake = await mount(page, 'flyout', fixtures.paused); // Wed 22:00 NZST
     await page.getByRole('radio', {name: 'End of day'}).click();
     await page.getByRole('button', {name: 'RESUME UNTIL END OF DAY'}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
@@ -193,7 +193,7 @@ test('actions: with no scheduled resume, pause offers the durations and pauses f
 });
 
 test('actions: paused by a pause window, it can go back to the schedule or resume on demand', async ({page}) => {
-    const fake = await mount(page, 'flyout', fixtures.parkedWindow);
+    const fake = await mount(page, 'flyout', fixtures.pausedWindow);
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
     await page.getByRole('button', {name: /back on its normal schedule/i}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
@@ -209,7 +209,7 @@ test('actions: running on demand, it can go back to the schedule', async ({page}
 });
 
 test('actions: paused by its schedule, there is no window to go back from', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
     await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toHaveCount(0);
 });
@@ -228,7 +228,7 @@ test('actions: pause indefinitely writes an open-ended pause', async ({page}) =>
 });
 
 test('actions: paused open-ended, it can be resumed or sent back to the schedule', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parkedOpen);
+    await mount(page, 'flyout', fixtures.pausedOpen);
     await expect(page.locator('#root')).toContainText('It stays paused until someone resumes it or puts it back on its schedule.');
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
     await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toBeVisible();
@@ -243,7 +243,7 @@ test('actions: CLEAR BOTH SETTINGS runs clear', async ({page}) => {
 });
 
 test("actions: an action Argo refuses shows Argo's message", async ({page}) => {
-    await fakeArgo(page, fixtures.parked);
+    await fakeArgo(page, fixtures.paused);
     await page.route('**/resource/actions/v2', route =>
         route.fulfill({
             status: 403,
@@ -258,7 +258,7 @@ test("actions: an action Argo refuses shows Argo's message", async ({page}) => {
 
 test('actions: an action Argo never answers times out instead of showing Applying… forever', async ({page}) => {
     test.setTimeout(45_000);
-    await fakeArgo(page, fixtures.parked);
+    await fakeArgo(page, fixtures.paused);
     // The request arrives but no response ever comes back, as when argocd-server restarts mid-call.
     await page.route('**/resource/actions/v2', () => {});
     await open(page, 'flyout');
@@ -270,7 +270,7 @@ test('actions: an action Argo never answers times out instead of showing Applyin
 
 // ---- StatusPanel stale cue on poll failure --------------------------------------------
 test('StatusPanel shows a stale cue when the poll starts failing after data', async ({page}) => {
-    const fake = await mount(page, 'statusPanel', fixtures.parked);
+    const fake = await mount(page, 'statusPanel', fixtures.paused);
     await expect(page.locator('#root')).toContainText('Paused');
     fake.failReads = true;
     // The poll interval is 5s; wait for a failing poll to land.
@@ -279,7 +279,7 @@ test('StatusPanel shows a stale cue when the poll starts failing after data', as
 
 // ---- accessibility: controls are keyboard reachable ---------------------------------
 test('flyout duration pills expose radio semantics', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     const radios = page.locator("#root [role='radio']");
     await expect(radios.first()).toBeVisible();
     expect(await radios.count()).toBeGreaterThan(0);
@@ -287,7 +287,7 @@ test('flyout duration pills expose radio semantics', async ({page}) => {
 });
 
 test('the primary action is a keyboard-activatable button', async ({page}) => {
-    const fake = await mount(page, 'flyout', fixtures.parked);
+    const fake = await mount(page, 'flyout', fixtures.paused);
     const btn = page.getByRole('button', {name: /RESUME FOR/i});
     await btn.focus();
     await page.keyboard.press('Enter');
@@ -296,7 +296,7 @@ test('the primary action is a keyboard-activatable button', async ({page}) => {
 
 // ---- no missing-key React warnings ----------------------------------------------------
 test('mounting the AppView logs no React key warnings', async ({page}) => {
-    await mount(page, 'appView', fixtures.parked);
+    await mount(page, 'appView', fixtures.paused);
     await expect(page.locator('#root')).toContainText('Paused');
     expect(consoleProblems.join('\n')).not.toMatch(/unique "key" prop/i);
 });
@@ -323,13 +323,13 @@ test('a locked namespace shows CLEAR THE SETTING, not CLEAR BOTH SETTINGS', asyn
 
 // ---- the poll is not recreated on parent re-render ------------------------------------
 test('re-rendering the panel with a fresh application object does not multiply polls', async ({page}) => {
-    const fake = await mount(page, 'statusPanel', fixtures.parked);
+    const fake = await mount(page, 'statusPanel', fixtures.paused);
     await expect(page.locator('#root')).toContainText('Paused');
     // Re-render the same root 5 more times with a new Application object each
     // time, as Argo's watch stream does. An effect keyed on object identity would
     // refresh on every render.
     await page.evaluate(app => {
-        for (let i = 0; i < 5; i++) (window as unknown as HarnessWindow).__mountParking('statusPanel', JSON.parse(JSON.stringify(app)));
+        for (let i = 0; i < 5; i++) (window as unknown as HarnessWindow).__mountPause('statusPanel', JSON.parse(JSON.stringify(app)));
     }, application);
     // Well inside one 5s poll interval: only the first read happened.
     await page.waitForTimeout(1500);
@@ -339,7 +339,7 @@ test('re-rendering the panel with a fresh application object does not multiply p
 // ---- the action sits right under its choices, above the schedule ------------------
 for (const [name, fixture, button] of [
     ['pause', fixtures.alwaysUp, 'PAUSE FOR 2H'],
-    ['resume', fixtures.parked, 'RESUME FOR 2H'],
+    ['resume', fixtures.paused, 'RESUME FOR 2H'],
     ['clear', fixtures.misconfigured, 'CLEAR BOTH SETTINGS']
 ] as const) {
     test(`the ${name} action is placed above the schedule, not in a footer`, async ({page}) => {
@@ -356,7 +356,7 @@ for (const [name, fixture, button] of [
 
 // ---- the flyout's schedule section --------------------------------------------------
 test('the flyout schedule shows the uptime and next transition, and no source row', async ({page}) => {
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     await expect(page.locator('#root')).toContainText('Mon-Fri 08:00-20:00 Pacific/Auckland');
     await expect(page.locator('#root')).toContainText('Next transition');
     await expect(page.locator('#root')).not.toContainText('Source');
@@ -366,9 +366,9 @@ test('the flyout schedule shows the uptime and next transition, and no source ro
 // ---- a success banner clears once the state moves on ----------------------------------
 test('the action banner clears after the state changes', async ({page}) => {
     // Start: the fake writes force-uptime and the banner says so. Then the window
-    // goes away (as if it expired): the next poll reads parked, a different
+    // goes away (as if it expired): the next poll reads paused, a different
     // state, and the banner retires.
-    const fake = await mount(page, 'flyout', fixtures.parked);
+    const fake = await mount(page, 'flyout', fixtures.paused);
     await page.getByRole('button', {name: /RESUME FOR/i}).click();
     await expect(page.locator('#root')).toContainText(/Resume saved/i, {timeout: 10000});
     delete fake.cluster.annotations!['downscaler/force-uptime'];
@@ -381,7 +381,7 @@ test('the extension makes no request to fonts.googleapis.com', async ({page}) =>
     page.on('request', r => {
         if (r.url().includes('fonts.googleapis.com') || r.url().includes('fonts.gstatic.com')) fontReqs.push(r.url());
     });
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     await page.waitForTimeout(500);
     expect(fontReqs, 'no webfont fetch (air-gapped clusters block it)').toEqual([]);
 });
@@ -394,14 +394,14 @@ test("the extension calls only Argo's API, marked as its own, and nothing else",
         const path = new URL(r.url()).pathname;
         if (!path.startsWith('/test/e2e/') && !path.startsWith('/dist/')) seen.push({url: r.url(), ext: r.headers()['x-argo-extension']});
     });
-    await mount(page, 'flyout', fixtures.parked);
+    await mount(page, 'flyout', fixtures.paused);
     await page.getByRole('button', {name: /RESUME FOR/i}).click();
     await expect(page.locator('#root')).toContainText(/Resume saved/i);
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every(s => new URL(s.url).pathname.startsWith('/api/v1/applications/demo/') && s.ext === 'parking')).toBe(true);
 });
 
-// ---- starting and parking --------------------------------------------------------------
+// ---- resuming and pausing --------------------------------------------------------------
 async function panelItem(page: Page, cluster: StatusInput) {
     await mount(page, 'statusPanel', cluster);
     const item = page.locator('#root .application-status-panel__item');
@@ -418,7 +418,7 @@ test('told to be up with workloads not ready shows Resuming, not Running', async
 });
 
 test('pods waiting for a node show Resuming with the hourglass, told apart from an ordinary resume', async ({page}) => {
-    const item = await panelItem(page, fixtures.startingCapacity);
+    const item = await panelItem(page, fixtures.resumingCapacity);
     await expect(item).toContainText('Resuming');
     await expect(item).toContainText('Waiting for the cluster to make room for some services.');
     await expect(item.locator('i.fa-hourglass-half')).toHaveCount(1);
@@ -439,7 +439,7 @@ test('Resuming offers no RESUME in the AppView, and says why', async ({page}) =>
 });
 
 test('pausing: right after PAUSE NOW, before the downscaler scans, it shows Pausing and says so', async ({page}) => {
-    // The fake writes the park window but scales nothing, as before the
+    // The fake writes the pause window but scales nothing, as before the
     // downscaler's next scan: the workloads still want their replicas.
     await mount(page, 'flyout', fixtures.scheduled);
     await page.getByRole('button', {name: 'PAUSE UNTIL FRI, 08:00 NZDT'}).click();
@@ -450,31 +450,31 @@ test('pausing: right after PAUSE NOW, before the downscaler scans, it shows Paus
 });
 
 test('pausing: pods still terminating after the pause show Pausing', async ({page}) => {
-    const item = await panelItem(page, fixtures.parking);
+    const item = await panelItem(page, fixtures.pausing);
     await expect(item).toContainText('Pausing');
     await expect(item).toContainText('Stopping. Some services are still shutting down.');
 });
 
-// The Parking and Starting glyphs must keep turning under the OS "Reduce
+// The Pausing and Resuming glyphs must keep turning under the OS "Reduce
 // Motion" setting. Font Awesome's fa-spin is switched off by its own
 // prefers-reduced-motion rule, and a frozen spinner reads as stuck, so the
 // extension animates it itself and only slows it down.
 for (const [name, fixture] of [
-    ['parking', fixtures.parking],
-    ['starting', fixtures.starting]
+    ['pausing', fixtures.pausing],
+    ['resuming', fixtures.starting]
 ] as const) {
     test(`spinner: the ${name} glyph is animated even with Reduce Motion on`, async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         const item = await panelItem(page, fixture);
         const glyph = item.locator('i.fa-circle-notch');
         await expect(glyph).toHaveCount(1);
-        await expect(glyph).toHaveClass(/parking-spin/);
+        await expect(glyph).toHaveClass(/pause-spin/);
         await expect(glyph).not.toHaveClass(/fa-spin/);
         const anim = await glyph.evaluate(el => {
             const cs = getComputedStyle(el);
             return {name: cs.animationName, duration: cs.animationDuration, count: cs.animationIterationCount};
         });
-        expect(anim.name).toBe('parkingSpin');
+        expect(anim.name).toBe('pauseSpin');
         expect(anim.count).toBe('infinite');
         expect(anim.duration).toBe('2s'); // slowed, not stopped, when the OS asks for less motion
     });
@@ -482,7 +482,7 @@ for (const [name, fixture] of [
 
 test('spinner: at full motion the glyph turns once a second', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'});
-    const item = await panelItem(page, fixtures.parking);
+    const item = await panelItem(page, fixtures.pausing);
     const duration = await item.locator('i.fa-circle-notch').evaluate(el => getComputedStyle(el).animationDuration);
     expect(duration).toBe('1s');
 });

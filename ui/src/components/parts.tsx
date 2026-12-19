@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type {Notice} from '../state/useParking';
+import type {Notice} from '../state/usePause';
 
 // Argo's system font stack, for the flyout and app view. No webfont is
 // fetched: in an air-gapped cluster that request fails and trips
@@ -34,19 +34,19 @@ export function interactive(onClick: ((ev: React.SyntheticEvent) => void) | null
 
 // Inject the spin keyframes once, so the Pausing and Resuming glyphs turn.
 //
-// .parking-spin is ours, not Font Awesome's fa-spin: FA 6 switches fa-spin off
+// .pause-spin is ours, not Font Awesome's fa-spin: FA 6 switches fa-spin off
 // under prefers-reduced-motion, which froze the glyph for anyone with that
 // setting, and a frozen spinner reads as stuck. We keep it turning and only
 // slow it down when the OS asks for less motion.
 export function ensureSpinKeyframes(): void {
     try {
-        if (document.getElementById('parking-spin-kf')) return;
+        if (document.getElementById('pause-spin-kf')) return;
         const st = document.createElement('style');
-        st.id = 'parking-spin-kf';
+        st.id = 'pause-spin-kf';
         st.textContent =
-            '@keyframes parkingSpin{to{transform:rotate(360deg)}}' +
-            '.parking-spin{display:inline-block;animation:parkingSpin 1s linear infinite}' +
-            '@media (prefers-reduced-motion:reduce){.parking-spin{animation-duration:2s}}';
+            '@keyframes pauseSpin{to{transform:rotate(360deg)}}' +
+            '.pause-spin{display:inline-block;animation:pauseSpin 1s linear infinite}' +
+            '@media (prefers-reduced-motion:reduce){.pause-spin{animation-duration:2s}}';
         document.head.appendChild(st);
     } catch {
         // No document to style: the glyph simply doesn't turn.

@@ -40,7 +40,7 @@ function workload(kind: string, name: string, desired: number, ready: number, ex
 }
 export const deploy = (n: string, d: number, r: number, a?: Record<string, string>) => workload('Deployment', n, d, r, a);
 export const sts = (n: string, d: number, r: number, a?: Record<string, string>) => workload('StatefulSet', n, d, r, a);
-export const parkedDeploy = (n: string, orig: number) => deploy(n, 0, 0, {[ANN.orig]: String(orig)});
+export const pausedDeploy = (n: string, orig: number) => deploy(n, 0, 0, {[ANN.orig]: String(orig)});
 
 // A pod as a resource-tree node: Argo gives a "Status Reason" and a "Node",
 // never the phase.
@@ -61,16 +61,16 @@ const onDemandWindow = (now: number) => span(now - MIN, now + 2 * HOUR);
 
 export const fixtures: Record<string, StatusInput> = {
     scheduled: {now: JAN_NOW, annotations: base, workloads: [deploy('web', 2, 2)], pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]},
-    parked: {now: JUL_NOW, annotations: base, workloads: [parkedDeploy('web', 2)], pods: []},
+    paused: {now: JUL_NOW, annotations: base, workloads: [pausedDeploy('web', 2)], pods: []},
     ondemand: {now: JUL_NOW, annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)}, workloads: [deploy('web', 2, 2)], pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]},
     misconfigured: {now: JUL_NOW, annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW), [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}, workloads: [], pods: []},
     pinned: {now: JUL_NOW, annotations: {...base, [ANN.fu]: 'true'}, workloads: [deploy('web', 2, 2)], pods: []},
     notEnabled: {now: JUL_NOW, annotations: {[ANN.uptime]: UPTIME}, workloads: [], pods: []},
     untracked: {now: JUL_NOW, tracked: false},
-    parking: {
+    pausing: {
         now: JUL_NOW,
         annotations: base,
-        workloads: [parkedDeploy('web', 2)],
+        workloads: [pausedDeploy('web', 2)],
         pods: [pod('web-1', 'Terminating'), pod('web-2', 'Terminating'), pod('data-0', 'Terminating')]
     },
     // No schedule at all: on demand only, so times render in the viewer's zone.
@@ -79,25 +79,25 @@ export const fixtures: Record<string, StatusInput> = {
     starting: {
         now: JUL_NOW,
         annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},
-        workloads: [deploy('web', 2, 2), sts('data', 2, 0), parkedDeploy('worker', 1)],
+        workloads: [deploy('web', 2, 2), sts('data', 2, 0), pausedDeploy('worker', 1)],
         pods: [pod('web-1', 'Running'), pod('web-2', 'Running'), pod('data-0', 'ContainerCreating')]
     },
-    startingCapacity: {
+    resumingCapacity: {
         now: JUL_NOW,
         annotations: {...base, [ANN.fu]: onDemandWindow(JUL_NOW)},
         workloads: [sts('data', 2, 0)],
         pods: [pod('data-0', 'Pending', ''), pod('data-1', 'Pending', '')]
     },
-    // Parked by a park window, outside scheduled hours too.
-    parkedWindow: {
+    // Paused by a pause window, outside scheduled hours too.
+    pausedWindow: {
         now: JUL_NOW,
         annotations: {...base, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)},
-        workloads: [parkedDeploy('web', 2)],
+        workloads: [pausedDeploy('web', 2)],
         pods: []
     },
-    // Parked indefinitely: until someone starts it.
-    parkedOpen: {now: JUL_NOW, annotations: {...base, [ANN.fd]: 'true'}, workloads: [parkedDeploy('web', 2)], pods: []},
-    // Up around the clock: park has no scheduled wake to park until.
+    // Paused indefinitely: until someone resumes it.
+    pausedOpen: {now: JUL_NOW, annotations: {...base, [ANN.fd]: 'true'}, workloads: [pausedDeploy('web', 2)], pods: []},
+    // Up around the clock: pause has no scheduled wake to pause until.
     alwaysUp: {
         now: JUL_NOW,
         annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'Mon-Sun 00:00-24:00 UTC'},

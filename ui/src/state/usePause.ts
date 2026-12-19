@@ -1,7 +1,7 @@
 import * as React from 'react';
 import type {ArgoError} from '../api/client';
 import {getStatus} from '../api/status';
-import type {ParkingStatus} from '../core/status';
+import type {PauseStatus} from '../core/status';
 import type {Application} from '../types/argo';
 
 // Transient feedback after an action. atState is the state the notice
@@ -12,11 +12,11 @@ export interface Notice {
     atState?: string;
 }
 
-export type ActionFn = (app: Application, before: Partial<ParkingStatus>) => Promise<ParkingStatus>;
-export type ActionLabel = 'start' | 'park' | 'clear';
+export type ActionFn = (app: Application, before: Partial<PauseStatus>) => Promise<PauseStatus>;
+export type ActionLabel = 'resume' | 'pause' | 'clear';
 
-export function useParking(application: Application) {
-    const [status, setStatus] = React.useState<ParkingStatus | null>(null);
+export function usePause(application: Application) {
+    const [status, setStatus] = React.useState<PauseStatus | null>(null);
     const [error, setError] = React.useState<string | null>(null);
     const [busy, setBusy] = React.useState(false);
     const [notice, setNotice] = React.useState<Notice | null>(null);
@@ -77,7 +77,7 @@ export function useParking(application: Application) {
         // double-click fire two mutations. The ref flips synchronously.
         if (busyRef.current) return;
         busyRef.current = true;
-        const before: Partial<ParkingStatus> = statusRef.current || {};
+        const before: Partial<PauseStatus> = statusRef.current || {};
         setBusy(true);
         setError(null);
         setNotice({kind: 'busy', text: 'Applying…'});
@@ -92,7 +92,7 @@ export function useParking(application: Application) {
                 const warn = (text: string) => setNotice({kind: 'warn', text, atState: after.state});
                 if (fu === fuBefore && fd === fdBefore) {
                     // Nothing changed: explain why rather than silently "succeeding".
-                    if (label === 'park') {
+                    if (label === 'pause') {
                         warn("Nothing changed. The pause wasn't saved. Try again, or check the namespace's events in Argo CD.");
                     } else if (label === 'clear') {
                         warn("Nothing changed. The two settings are still there, so it still needs attention. Check the namespace's events in Argo CD, or ask your platform team.");

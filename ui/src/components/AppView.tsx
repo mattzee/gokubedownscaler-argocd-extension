@@ -1,6 +1,6 @@
 import * as React from 'react';
-import {doStart} from '../api/status';
-import {useParking} from '../state/useParking';
+import {doResume} from '../api/status';
+import {usePause} from '../state/usePause';
 import type {AppViewProps} from '../types/extensions';
 import {DUR_CODE, DURATIONS, forOrUntil} from './durations';
 import {FONT, interactive, NoticeBanner} from './parts';
@@ -48,7 +48,7 @@ function Row({k, v, color, last}: {k: string; v: string; color?: string; last?: 
 
 // The "Pause" app view.
 export function AppView({application}: AppViewProps) {
-    const {status, error, busy, notice, act} = useParking(application);
+    const {status, error, busy, notice, act} = usePause(application);
     const [chosen, setChosen] = React.useState('2h');
 
     if (!status) {
@@ -66,8 +66,8 @@ export function AppView({application}: AppViewProps) {
         );
     }
     const p = view(status);
-    const parkedBy = status.openEnded ? 'Paused until someone resumes it' : status.forceDowntime ? 'Paused by someone' : 'Paused by its schedule';
-    const currently = p.phase === 'parked' ? parkedBy : p.phase === 'scheduled' ? 'Running on its schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
+    const pausedBy = status.openEnded ? 'Paused until someone resumes it' : status.forceDowntime ? 'Paused by someone' : 'Paused by its schedule';
+    const currently = p.phase === 'paused' ? pausedBy : p.phase === 'scheduled' ? 'Running on its schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
 
     const pill = (label: string) => {
         const active = label === chosen;
@@ -134,19 +134,19 @@ export function AppView({application}: AppViewProps) {
                         </div>
                     )}
                     <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6, marginBottom: '22px'}}>
-                        {p.showStart
+                        {p.showResume
                             ? 'Resuming keeps it running for the time you pick. After that, it goes back to its schedule.'
                             : p.primary === 'clear'
                               ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
                               : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
                     </div>
-                    {p.showStart && <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(pill)}</div>}
-                    {p.showStart && (
+                    {p.showResume && <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(pill)}</div>}
+                    {p.showResume && (
                         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '24px'}}>
                             <span style={{fontSize: '14px', color: '#8FA4B1'}}>Ready in about three minutes</span>
                             <span
                                 // Labelled "start" (the resume action) and gated on busy, so a double-click can't fire two mutations.
-                                {...interactive(busy ? null : () => act((a, s) => doStart(a, s, DUR_CODE[chosen] || '1h'), 'start'))}
+                                {...interactive(busy ? null : () => act((a, s) => doResume(a, s, DUR_CODE[chosen] || '1h'), 'resume'))}
                                 style={{
                                     cursor: busy ? 'default' : 'pointer',
                                     opacity: busy ? 0.6 : 1,
@@ -159,7 +159,7 @@ export function AppView({application}: AppViewProps) {
                                     background: '#00A2B3'
                                 }}>
                                 {/* The card title ends in FOR (RESUME IT NOW FOR); End of day reads UNTIL. */}
-                                {`${(p.startTitle || 'RESUME FOR').replace(/ FOR$/, '')} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()}
+                                {`${(p.resumeTitle || 'RESUME FOR').replace(/ FOR$/, '')} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()}
                             </span>
                         </div>
                     )}

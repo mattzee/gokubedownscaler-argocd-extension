@@ -7,14 +7,14 @@ export interface Workload {
     name: string;
     desired: number;
     ready: number;
-    parked: boolean;
+    paused: boolean;
     owner: string;
 }
 
-// A workload at zero with a recorded original is still parked. The annotation
+// A workload at zero with a recorded original is still paused. The annotation
 // alone is not enough, because an operator puts its StatefulSet back itself and
 // can leave a stale original-replicas behind.
-const parked = (ann: Annotations, desired: number): boolean => !!ann[ANN.originalReplicas] && desired === 0;
+const paused = (ann: Annotations, desired: number): boolean => !!ann[ANN.originalReplicas] && desired === 0;
 
 function ownerOf(m: KubeObject): string {
     const md: Partial<ObjectMeta> = m.metadata || {};
@@ -34,10 +34,10 @@ export function workloadOf(m: KubeObject): Workload {
         // CloudNativePG
         const hibernated = ann[ANN.hibernation] === 'on';
         const desired = hibernated ? 0 : spec.instances || 0;
-        return {kind: 'Cluster', name: md.name as string, desired, ready: st.readyInstances || 0, parked: hibernated || parked(ann, desired), owner: ownerOf(m)};
+        return {kind: 'Cluster', name: md.name as string, desired, ready: st.readyInstances || 0, paused: hibernated || paused(ann, desired), owner: ownerOf(m)};
     }
     const desired = spec.replicas == null ? 1 : spec.replicas; // unset means 1
-    return {kind: m.kind, name: md.name as string, desired, ready: st.readyReplicas || 0, parked: parked(ann, desired), owner: ownerOf(m)};
+    return {kind: m.kind, name: md.name as string, desired, ready: st.readyReplicas || 0, paused: paused(ann, desired), owner: ownerOf(m)};
 }
 
 export const byKindName = (a: Workload, b: Workload): number => (a.kind === b.kind ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.kind < b.kind ? -1 : 1);
