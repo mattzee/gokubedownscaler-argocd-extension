@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Live test of the parking actions through the rig's Argo CD API. Run it with
+# Live test of the pause actions through the rig's Argo CD API. Run it with
 # `make -C rig smoke` after `make -C rig up`.
 #
-# Everything goes through Argo CD's API as the anonymous user (role:parking),
+# Everything goes through Argo CD's API as the anonymous user (role:namespace-pause),
 # the same calls the extension makes, and then checks what the downscaler did.
 # Both demos have an always-up schedule, so the expected state depends only on
 # the actions. They run side by side:
 #
-#   park 1h            -> workloads at zero
-#   start 1h           -> workloads back
-#   park until +120s   -> zero; when the window ends, the schedule takes back
+#   pause 1h           -> workloads at zero
+#   resume 1h          -> workloads back
+#   pause until +120s  -> zero; when the window ends, the schedule takes back
 #                         over (up again). Both downscalers do this: an expired
 #                         window is only honoured when no schedule is set.
 #   clear              -> back to the schedule (up)
 #
 # Then: an action on the demo that has not opted in is refused, and with
-# DATATIER=1 the fork demo's data tier parks (every pod gone) and wakes.
+# DATATIER=1 the fork demo's data tier pauses (every pod gone) and resumes.
 #
 # --record-only saves real API responses to RECORD_DIR for the e2e fake instead.
 set -uo pipefail
@@ -124,7 +124,9 @@ check_optout() {
 
 check_served() {
   echo "argo cd"
-  if curl -k -fsS -m 10 "$ARGO_URL/extensions.js" | grep -q "environment-parking"; then ok "serves the pause extension (registration id environment-parking)"; else bad "serves the pause extension" "$ARGO_URL/extensions.js has no environment-parking"; fi
+  # Match the registration call: the opt-in annotation environment-parking/enabled
+  # is in the bundle too, so a bare "environment-parking" would match without it.
+  if curl -k -fsS -m 10 "$ARGO_URL/extensions.js" | grep -qE "[\"']environment-parking[\"']"; then ok "serves the pause extension (registration id environment-parking)"; else bad "serves the pause extension" "$ARGO_URL/extensions.js has no environment-parking"; fi
   if curl -k -fsS -m 10 "$ARGO_URL/api/v1/applications?appNamespace=$ARGO_NS" | grep -q '"parking-demo-fork"'; then ok "anonymous users see the dev Applications"; else bad "anonymous users see the dev Applications" "list did not include parking-demo-fork"; fi
 }
 
@@ -143,9 +145,9 @@ record() {
   save resource-tree "$ARGO_URL/api/v1/applications/$app/resource-tree?$q"
   save not-in-app "$ARGO_URL/api/v1/applications/$app/resource?$q&namespace=&resourceName=not-in-this-app&version=v1&kind=Namespace&group="
   save action-refused "$ARGO_URL/api/v1/applications/parking-demo-optout/resource/actions/v2" -X POST -H 'Content-Type: application/json' \
-    -d "{\"name\":\"parking-demo-optout\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"parking-demo-optout\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"start\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"1h\"}]}"
+    -d "{\"name\":\"parking-demo-optout\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"parking-demo-optout\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"resume\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"1h\"}]}"
   save action-bad-param "$ARGO_URL/api/v1/applications/$app/resource/actions/v2" -X POST -H 'Content-Type: application/json' \
-    -d "{\"name\":\"$app\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"$app\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"start\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"9h\"}]}"
+    -d "{\"name\":\"$app\",\"appNamespace\":\"$ARGO_NS\",\"namespace\":\"\",\"resourceName\":\"$app\",\"version\":\"v1\",\"kind\":\"Namespace\",\"group\":\"\",\"action\":\"resume\",\"resourceActionParameters\":[{\"name\":\"duration\",\"value\":\"9h\"}]}"
 }
 
 if [ "${1:-}" = --record-only ]; then

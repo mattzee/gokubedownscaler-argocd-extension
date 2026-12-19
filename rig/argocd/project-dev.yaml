@@ -1,5 +1,5 @@
 # The project the demo Applications live in. examples/values-rbac.yaml grants
-# the parking role on dev/*, so the demos exercise that example unchanged.
+# role:namespace-pause on dev/*, so the demos exercise that example unchanged.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:

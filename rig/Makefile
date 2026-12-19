@@ -2,8 +2,8 @@
 # Desktop's Kubernetes, from a fresh clone, with no credentials.
 #
 #   make up        registry, Argo CD, extension, operators, demos, both downscalers
-#   make smoke     start, park and clear through the Argo CD API, on both demos
-#   make e2e       park and start by clicking the extension in Argo CD (headed),
+#   make smoke     pause, resume and clear through the Argo CD API, on both demos
+#   make e2e       pause and resume by clicking the extension in Argo CD (headed),
 #                  checking the fork demo's real pods drain and come back
 #   make status | logs | down
 #   make purge     remove everything the rig installed, delete-first, and print

@@ -73,7 +73,7 @@ test("pause then resume the namespace by clicking the extension in Argo CD", asy
 
   await test.step("click PAUSE in the flyout", async () => {
     await clickAction(page, status, /^PAUSE (FOR|UNTIL|INDEFINITELY)/);
-    await expect(page.getByText(/pause window written/i)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/pause saved|paused until someone resumes it/i)).toBeVisible({ timeout: 30_000 });
   });
 
   await test.step("the downscaler drains every pod, data tier included", async () => {
@@ -88,7 +88,7 @@ test("pause then resume the namespace by clicking the extension in Argo CD", asy
 
   await test.step("click RESUME in the flyout", async () => {
     await clickAction(page, status, /^RESUME/);
-    await expect(page.getByText(/window written/i)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/resume saved/i)).toBeVisible({ timeout: 30_000 });
   });
 
   await test.step("every pod comes back, data tier included", async () => {

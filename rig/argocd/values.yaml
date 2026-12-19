@@ -6,7 +6,7 @@
 # It serves https://localhost (port 443, the chart's self-signed certificate;
 # port 80 redirects), the same origin a browser uses for a real install.
 
-# Nobody signs in: anonymous users get role:parking, which the RBAC example
+# Nobody signs in: anonymous users get role:namespace-pause, which the RBAC example
 # grants on the dev project. The smoke test and the browser both use the API
 # without credentials. Local only.
 configs:
@@ -17,12 +17,12 @@ configs:
     # Scan-and-scale changes show up within seconds rather than the default 3m.
     timeout.reconciliation: 30s
   rbac:
-    policy.default: role:parking
-    # Rig only: parking users may also view everything read-only, so the
+    policy.default: role:namespace-pause
+    # Rig only: pause users may also view everything read-only, so the
     # operator and downscaler Applications show without signing in. Argo CD
     # adds policy.*.csv keys to policy.csv, which stays the example's.
     policy.rig.csv: |
-      g, role:parking, role:readonly
+      g, role:namespace-pause, role:readonly
   repositories:
     # The rig's registry, as pods reach it. Plain HTTP, no credentials.
     rig-registry:
