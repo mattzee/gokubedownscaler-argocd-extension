@@ -7,7 +7,7 @@ metadata:
   name: {{ .Release.Namespace }}
   {{- with .Values.downscaler }}
   labels:
-    # Which of the rig's downscalers watches this namespace.
+    # Which of the e2e setup's downscalers watches this namespace.
     pause-rig/downscaler: {{ . | quote }}
   {{- end }}
   annotations:

@@ -7,11 +7,11 @@ uptime: "Mon-Sun 00:00-24:00 UTC"
 
 # The data services only the fork scales (CloudNativePG, RabbitMQ, MongoDB,
 # Elasticsearch, Redis), taken from GoKubeDownscaler's sample namespace when
-# make demo builds the chart. Needs the operators: make -C rig operators.
+# make demo builds the chart. Needs the operators: make -C e2e-setup operators.
 dataTier: false
 
 image: registry.k8s.io/pause:3.10
 
-# Which of the rig's downscalers watches this namespace (upstream, fork or
+# Which of the e2e setup's downscalers watches this namespace (upstream, fork or
 # none), shown as the pause-rig/downscaler label. The Makefile sets it.
 downscaler: ""

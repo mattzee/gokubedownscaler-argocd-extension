@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Remove everything the rig installs, back to a clean slate, then prove it.
-# Run it with `make -C rig purge`.
+# Remove everything the e2e setup installs, back to a clean slate, then prove it.
+# Run it with `make -C e2e-setup purge`.
 #
-# Only the rig's own objects go, named exactly: its namespaces, its Helm
-# releases, the Argo CD API group, and objects labelled with the rig's release
+# Only the e2e setup's own objects go, named exactly: its namespaces, its Helm
+# releases, the Argo CD API group, and objects labelled with the e2e setup's release
 # names. Everything else in the cluster stays, including the data-tier
-# operators, their CRDs and the databases they run in other namespaces: the rig
+# operators, their CRDs and the databases they run in other namespaces: the e2e setup
 # uses those but never installs or removes them (see operators.sh).
 #
 # Delete takes precedence over start: automation is frozen first, and the
@@ -21,13 +21,13 @@ step() { printf '\n%s\n' "$*"; }
 
 DEMO_NS="pause-demo-upstream pause-demo-fork pause-demo-optout"
 DOWNSCALER_NS="rig-downscaler-upstream rig-downscaler-fork"
-# Helm release names the rig installs (directly or through Argo CD).
+# Helm release names the e2e setup installs (directly or through Argo CD).
 RELEASES="argocd rig-downscaler-upstream rig-downscaler-fork"
 # Name prefixes of the cluster-wide objects those charts create.
 CLUSTER_NAMES="$RELEASES"
 # Cluster-wide objects that belong to Kubernetes, the node, or other installs.
 KEEP='^(system:|admin$|edit$|view$|cluster-admin$|kindnet|kubeadm:|local-path|gitea)'
-# API group of the CRDs the rig brings: Argo CD's.
+# API group of the CRDs the e2e setup brings: Argo CD's.
 CRD_GROUPS="argoproj.io"
 DATATIER="clusters.postgresql.cnpg.io rabbitmqclusters.rabbitmq.com mongodbcommunity.mongodbcommunity.mongodb.com \
 elasticsearches.elasticsearch.k8s.elastic.co redisreplications.redis.redis.opstreelabs.in redissentinels.redis.redis.opstreelabs.in"
@@ -103,7 +103,7 @@ step "6. local"
 if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx pause-rig-registry; then
   docker rm -f pause-rig-registry >/dev/null && echo "   registry container pause-rig-registry"
 fi
-rm -rf "$HERE/.build" && echo "   rig/.build"
+rm -rf "$HERE/.build" && echo "   e2e-setup/.build"
 
 step "7. inventory"
 fail=0
@@ -119,11 +119,11 @@ rbac_left=$(k get clusterrole,clusterrolebinding,validatingwebhookconfiguration,
 check "cluster roles, bindings, webhooks" "$(echo $rbac_left)"
 # Every other non-system cluster-wide object, so nothing hides behind "clean".
 others=$(k get clusterrole,clusterrolebinding,validatingwebhookconfiguration,mutatingwebhookconfiguration -o name 2>/dev/null | sed 's#.*/##' | grep -v -E "$KEEP" || true)
-if [ -n "$others" ]; then echo "   note  other non-system cluster roles, bindings and webhooks (check they are not the rig's):"; echo "$others" | sed 's/^/           /'; fi
+if [ -n "$others" ]; then echo "   note  other non-system cluster roles, bindings and webhooks (check they are not the e2e setup's):"; echo "$others" | sed 's/^/           /'; fi
 # Service accounts, roles and bindings can only live in the namespaces above,
 # which are gone; list anything outside the system namespaces for review.
 other=$(for r in serviceaccount role rolebinding; do k get "$r" -A --no-headers 2>/dev/null | awk -v r=$r '$1!~/^kube-/ && $2!="default" {print r"/"$1"/"$2}'; done)
-if [ -n "$other" ]; then echo "   note  other service accounts, roles and bindings in the cluster (not the rig's):"; echo "$other" | sed 's/^/           /'; fi
+if [ -n "$other" ]; then echo "   note  other service accounts, roles and bindings in the cluster (not the e2e setup's):"; echo "$other" | sed 's/^/           /'; fi
 echo
-if [ $fail = 0 ]; then echo "purge: clean"; else echo "purge: something of the rig's is left (see LEFT above)"; fi
+if [ $fail = 0 ]; then echo "purge: clean"; else echo "purge: something of the e2e setup's is left (see LEFT above)"; fi
 exit $fail

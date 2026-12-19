@@ -1,4 +1,4 @@
-# The GoKubeDownscaler fork, built from DOWNSCALER_DIR into the rig registry.
+# The GoKubeDownscaler fork, built from DOWNSCALER_DIR into the e2e setup's registry.
 # The Makefile sets image.repository and image.tag. It treats an expired force
 # window as unset, so the schedule takes back over.
 image:

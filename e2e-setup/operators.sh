@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The data-tier operators the fork demo needs. The rig never installs or
+# The data-tier operators the fork demo needs. The e2e setup never installs or
 # removes them itself: it uses the ones already on the cluster, and when any is
 # missing it runs GoKubeDownscaler's own setup to install them, so both
 # projects share one set of operators and one way of installing them.
 #
-#   bash rig/operators.sh check     report each operator; exit 1 if any is missing
-#   bash rig/operators.sh ensure    check, install through GoKubeDownscaler if
+#   bash e2e-setup/operators.sh check     report each operator; exit 1 if any is missing
+#   bash e2e-setup/operators.sh ensure    check, install through GoKubeDownscaler if
 #                                   needed, then check again
 #
 # Needs KCTX (the kube context) and, for ensure, DOWNSCALER_DIR (a

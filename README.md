@@ -94,11 +94,11 @@ The tests come in three levels:
 | --- | --- | --- | --- |
 | Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
 | Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
-| End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `rig/e2e`, `rig/smoke.sh` | `make test-e2e` |
+| End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
 
 `make test` runs unit and integration, the same as CI. The end-to-end run brings
-the rig up, tests it and takes it down again. Add `HEADED=1` to watch the browser
-and `KEEP=1` to leave the rig running. See [`rig/`](rig) for what it needs.
+the e2e setup up, tests it and takes it down again. Add `HEADED=1` to watch the browser
+and `KEEP=1` to leave the e2e setup running. See [`e2e-setup/`](e2e-setup) for what it needs.
 
 ```bash
 (cd ui && npm ci && npm run test:integration:setup)   # once
@@ -111,7 +111,7 @@ make dist VERSION=v0.1.0
 - [`ui/`](ui): the extension, in TypeScript and React, built with webpack and
   using the React that Argo CD provides.
 - [`actions/`](actions): the Lua actions and their offline tests.
-- [`rig/`](rig): installs GoKubeDownscaler through Argo CD on a local
+- [`e2e-setup/`](e2e-setup): installs GoKubeDownscaler through Argo CD on a local
   docker-desktop cluster from a published chart, to try the extension against a
   real downscaler.
 

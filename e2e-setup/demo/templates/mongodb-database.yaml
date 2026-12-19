@@ -1,7 +1,7 @@
 {{- if .Values.dataTier }}
 # The data services themselves come from GoKubeDownscaler's sample namespace
 # (test/e2e/testdata/namespace.yaml): make demo adds them to the chart as
-# templates/datatier.yaml. Only this service account is the rig's own, because
+# templates/datatier.yaml. Only this service account is the e2e setup's own, because
 # each namespace that runs MongoDB needs one.
 ---
 # The community operator runs mongod as this service account in each namespace.

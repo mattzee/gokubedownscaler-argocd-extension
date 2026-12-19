@@ -1,4 +1,4 @@
-# argo-cd chart values for the rig's Argo CD (release argocd, namespace
+# argo-cd chart values for the e2e setup's Argo CD (release argocd, namespace
 # argocd). Layered with examples/values-pause-actions.yaml,
 # examples/values-rbac.yaml and one of extension-local.yaml or
 # extension-release.yaml, so the actions and RBAC run exactly as shipped.
@@ -18,13 +18,13 @@ configs:
     timeout.reconciliation: 30s
   rbac:
     policy.default: role:namespace-pause
-    # Rig only: pause users may also view everything read-only, so the
+    # E2E setup only: pause users may also view everything read-only, so the
     # operator and downscaler Applications show without signing in. Argo CD
     # adds policy.*.csv keys to policy.csv, which stays the example's.
     policy.rig.csv: |
       g, role:namespace-pause, role:readonly
   repositories:
-    # The rig's registry, as pods reach it. Plain HTTP, no credentials.
+    # The e2e setup's registry, as pods reach it. Plain HTTP, no credentials.
     rig-registry:
       name: rig-registry
       type: helm

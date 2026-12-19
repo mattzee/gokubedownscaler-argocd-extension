@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Live test of the pause actions through the rig's Argo CD API. Run it with
-# `make -C rig smoke` after `make -C rig up`.
+# Live test of the pause actions through the e2e setup's Argo CD API. Run it with
+# `make -C e2e-setup smoke` after `make -C e2e-setup up`.
 #
 # Everything goes through Argo CD's API as the anonymous user (role:namespace-pause),
 # the same calls the extension makes, and then checks what the downscaler did.
@@ -20,7 +20,7 @@
 # --record-only saves real API responses to RECORD_DIR for the e2e fake instead.
 set -uo pipefail
 
-# The rig serves Argo CD with its self-signed certificate, hence curl -k.
+# The e2e setup serves Argo CD with its self-signed certificate, hence curl -k.
 ARGO_URL=${ARGO_URL:-https://localhost}
 ARGO_NS=${ARGO_NS:-argocd}
 KCTX=${KCTX:-docker-desktop}
@@ -165,11 +165,11 @@ live() { # tag file command...
 
 # Fail fast when there is nothing to test.
 if ! curl -k -fsS -m 10 -o /dev/null "$ARGO_URL/"; then
-  echo "smoke: Argo CD does not answer on $ARGO_URL. Run make -C rig up first."; exit 1
+  echo "smoke: Argo CD does not answer on $ARGO_URL. Run make -C e2e-setup up first."; exit 1
 fi
 for d in upstream fork optout; do
   if ! k get namespace "pause-demo-$d" >/dev/null 2>&1; then
-    echo "smoke: the demo pause-demo-$d is missing. Run make -C rig up first."; exit 1
+    echo "smoke: the demo pause-demo-$d is missing. Run make -C e2e-setup up first."; exit 1
   fi
 done
 

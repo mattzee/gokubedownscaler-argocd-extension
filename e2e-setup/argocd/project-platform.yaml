@@ -1,6 +1,6 @@
 # The project for what the demos run on: the two downscalers. Argo CD installs
 # them from their Helm charts, so their state shows in the UI next to the
-# demos. The data-tier operators are not the rig's (see operators.sh). Kept apart from dev, where the pause
+# demos. The data-tier operators are not the e2e setup's (see operators.sh). Kept apart from dev, where the pause
 # actions are granted.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

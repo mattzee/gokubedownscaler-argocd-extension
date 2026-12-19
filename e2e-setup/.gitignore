@@ -1,0 +1,5 @@
+local.mk
+.env
+.build/
+# Written by an older version of this setup; may hold machine-specific hosts.
+.application.yaml

@@ -3,7 +3,7 @@ import {defineConfig, devices} from '@playwright/test';
 // Integration tests: the built extension in a harness page with a fake Argo CD
 // API (fake-argo.ts), no cluster. Once per React version Argo CD ships, each
 // loaded through that version's concatenation framing. The end-to-end tests,
-// against a real Argo CD and downscalers, are in rig/e2e.
+// against a real Argo CD and downscalers, are in ../e2e.
 export default defineConfig({
     testDir: '.',
     testMatch: '*.spec.ts',

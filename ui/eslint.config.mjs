@@ -25,7 +25,7 @@ export default tseslint.config(
             globals: globals.node
         }
     },
-    // The e2e harness host: browser modules, bundled by webpack.
+    // The integration harness host: browser modules, bundled by webpack.
     {
         files: ['test/integration/host/*.js'],
         ignores: ['test/integration/host/webpack.config.js'],

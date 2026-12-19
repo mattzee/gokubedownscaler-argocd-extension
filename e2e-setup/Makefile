@@ -1,4 +1,4 @@
-# Local rig: everything needed to try the extension end to end on Docker
+# Local e2e setup: everything needed to try the extension end to end on Docker
 # Desktop's Kubernetes, from a fresh clone, with no credentials.
 #
 #   make up        registry, Argo CD, extension, demos, both downscalers
@@ -8,9 +8,9 @@
 #                  drain and come back. Headless; HEADED=1 opens the browser and
 #                  slows each step down so you can watch (PWSLOWMO=ms, default 400)
 #   make test      the whole cycle: up, smoke, e2e, then down even if a test
-#                  fails. KEEP=1 leaves the rig running afterwards
+#                  fails. KEEP=1 leaves the e2e setup running afterwards
 #   make status | logs | down
-#   make purge     remove everything the rig installed, delete-first, and print
+#   make purge     remove everything the e2e setup installed, delete-first, and print
 #                  an inventory proving the cluster is clean of it
 #
 # What `up` brings up, in order (each is also a target of its own):
@@ -21,7 +21,7 @@
 #                layered unchanged. It replaces the values of an existing
 #                argocd release; `helm get values argocd` first to keep yours.
 #   operators    with DATATIER=1, checks the data-tier operators are running.
-#                The rig never installs or removes operators itself: it uses
+#                The e2e setup never installs or removes operators itself: it uses
 #                the ones on the cluster, and if any is missing it runs
 #                GoKubeDownscaler's own setup (E2E_SETUP_ONLY=operators) from
 #                DOWNSCALER_DIR, so both projects share them (see operators.sh)
@@ -31,7 +31,9 @@
 #   downscalers  stock GoKubeDownscaler (public chart and image) for the
 #                upstream demo, and the fork for the fork demo, built from
 #                DOWNSCALER_REPO at DOWNSCALER_REF (or DOWNSCALER_DIR). Each is
-#                limited to its own namespace, so both run side by side.
+#                limited to its own namespace, so both run side by side. With
+#                DATATIER=1 the fork first gets GoKubeDownscaler's example
+#                DownscaleResources (see downscale-resources)
 #
 # Settings:
 #   ARGOCD=3.5|3.4          Argo CD version (3.4 ships React 16)
@@ -41,7 +43,7 @@
 #   DOWNSCALER_REPO, DOWNSCALER_REF   the fork's git repository and branch
 #   DOWNSCALER_DIR=<path>   build from a local checkout instead
 #
-# Settings go in rig/.env (git ignores it); copy rig/.env.example to start.
+# Settings go in e2e-setup/.env (git ignores it); copy e2e-setup/.env.example to start.
 # Every kubectl and helm call names the docker-desktop context explicitly.
 
 HERE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
@@ -61,7 +63,7 @@ TAG            ?=
 DATATIER       ?= 1
 DOWNSCALER_REPO ?=
 DOWNSCALER_REF  ?= main
-# Without DOWNSCALER_DIR, the rig builds its own clone of DOWNSCALER_REPO.
+# Without DOWNSCALER_DIR, the e2e setup builds its own clone of DOWNSCALER_REPO.
 DOWNSCALER_CLONE := $(HERE)/.build/GoKubeDownscaler
 DOWNSCALER_DIR  ?= $(DOWNSCALER_CLONE)
 
@@ -98,7 +100,7 @@ FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Ch
 
 .PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
-        smoke e2e test record status logs down purge
+        smoke e2e test record status logs down purge downscale-resources
 
 # The demos go in last, once the operators and both downscalers are healthy.
 up: tools context guard
@@ -109,7 +111,7 @@ up: tools context guard
 	@$(MAKE) --no-print-directory demo
 	@echo
 	@echo "Argo CD: $(ARGO_URL)/applications (self-signed certificate; no sign-in)"
-	@echo "Next:    make -C rig smoke"
+	@echo "Next:    make -C e2e-setup smoke"
 
 # One chart installed by Argo CD in the platform project, from argocd/chart-app.yaml:
 # $(call chart_app,name,repoURL,chart,version,release,namespace,values expression)
@@ -214,12 +216,12 @@ platform: context
 	@$(MAKE) --no-print-directory downscalers
 
 # The data-tier operators: used if they are on the cluster, otherwise installed
-# by GoKubeDownscaler's own setup. The rig never removes them (see operators.sh).
+# by GoKubeDownscaler's own setup. The e2e setup never removes them (see operators.sh).
 operators: context fork-source
 	@KCTX=$(KCTX) DOWNSCALER_DIR=$(DOWNSCALER_DIR) DEMO_NS=pause-demo-fork bash $(HERE)/operators.sh ensure
 
 # The demo chart goes to the registry; Argo CD installs it from there, so no
-# Git server is needed. Each change to rig/demo is a new chart version.
+# Git server is needed. Each change to e2e-setup/demo is a new chart version.
 # The chart is assembled in a new folder under .build each time (make purge
 # clears .build).
 demo: context registry
@@ -282,7 +284,7 @@ fork-chart: registry
 # Clone or update the fork. Skipped when DOWNSCALER_DIR names your own checkout.
 fork-source:
 ifeq ($(DOWNSCALER_DIR),$(DOWNSCALER_CLONE))
-	@test -n "$(DOWNSCALER_REPO)" || { echo "set DOWNSCALER_REPO in rig/.env (see rig/.env.example), or DOWNSCALER_DIR"; exit 1; }
+	@test -n "$(DOWNSCALER_REPO)" || { echo "set DOWNSCALER_REPO in e2e-setup/.env (see e2e-setup/.env.example), or DOWNSCALER_DIR"; exit 1; }
 	@if [ -d $(DOWNSCALER_CLONE)/.git ]; then \
 	  git -C $(DOWNSCALER_CLONE) remote set-url origin $(DOWNSCALER_REPO); \
 	else mkdir -p $(HERE)/.build && git clone -q $(DOWNSCALER_REPO) $(DOWNSCALER_CLONE); fi
@@ -298,14 +300,27 @@ downscaler-fork: context fork-source
 	@$(MAKE) --no-print-directory fork-install
 
 FORK_VALUES := load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/fork.yaml") \
-  $(if $(filter 1,$(DATATIER)),* load("$(DOWNSCALER_DIR)/deployments/chart/examples/operator-workload-definitions.yaml") * load("$(HERE)/downscaler/fork-datatier.yaml")) \
+  $(if $(filter 1,$(DATATIER)),* load("$(HERE)/downscaler/fork-datatier.yaml")) \
   * {"constrainedNamespaces": ["pause-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
 
-fork-install: fork-image fork-chart
+fork-install: fork-image fork-chart $(if $(filter 1,$(DATATIER)),downscale-resources)
 	@$(call helm_adopt,rig-downscaler-fork,rig-downscaler-fork)
 	@$(call chart_app,downscaler-fork,$(REGISTRY_POD)/charts,go-kube-downscaler,$(FORK_CHART_VERSION),rig-downscaler-fork,rig-downscaler-fork,$(FORK_VALUES))
 	@$(call app_wait,downscaler-fork,60)
 	@echo "downscaler: fork $(FORK_TAG) from $(DOWNSCALER_DIR) scales pause-demo-fork"
+
+# With DATATIER=1 the fork scales the data services through GoKubeDownscaler's
+# example DownscaleResources and the ClusterRole for them. DownscaleResources are
+# cluster-wide, so they are applied with kubectl and not through the fork's chart:
+# GoKubeDownscaler's own e2e suite applies the same ones, and both can share them
+# in any order. The e2e setup never deletes them, as they may be in use.
+DSR_APPLY := $(KUBECTL) apply --server-side --field-manager=pause-e2e-setup
+downscale-resources: context
+	@$(DSR_APPLY) -f $(DOWNSCALER_DIR)/deployments/chart/crds >/dev/null
+	@helm template examples $(DOWNSCALER_DIR)/deployments/chart --show-only templates/downscaleresources.yaml \
+	  -f $(DOWNSCALER_DIR)/deployments/chart/examples/downscale-resources.yaml | $(DSR_APPLY) -f - >/dev/null
+	@$(DSR_APPLY) -f $(DOWNSCALER_DIR)/test/e2e/testdata/downscale-resources-rbac.yaml >/dev/null
+	@echo "downscale resources: $$($(KUBECTL) get downscaleresources -o name | sed 's#.*/##' | tr '\n' ' ')"
 
 # On macOS, caffeinate keeps the machine awake for the run: sleep pauses
 # Docker Desktop and fails every call in flight.
@@ -316,15 +331,16 @@ smoke: context
 # Save real Argo CD API responses as fixtures for the e2e fake.
 # The browser test: a Chromium window clicks PAUSE and RESUME in the extension on
 # the fork demo, and kubectl checks every pod, data tier included, drains and
-# comes back. Playwright is installed into rig/e2e on the first run.
+# comes back. The test is ui/test/e2e and uses the ui's Playwright, installed on
+# the first run.
 HEADED ?=
 # Ready pods in the fork demo when it runs: the demo's own 5, plus the data
 # services from GoKubeDownscaler's sample namespace (RabbitMQ 1,
 # Elasticsearch 1, Redis 2, sentinels 3, Postgres 1, MongoDB 1).
 WANT_UP := $(if $(filter 1,$(DATATIER)),14,5)
 e2e: context
-	@cd $(HERE)/e2e && { [ -d node_modules/@playwright/test ] || { npm install --no-audit --no-fund --silent && npx playwright install chromium; }; }
-	@cd $(HERE)/e2e && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
+	@cd $(ROOT)/ui && { [ -d node_modules/@playwright/test ] || { npm ci --no-audit --no-fund --silent && npx playwright install chromium; }; }
+	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
 
 # The whole cycle. down runs even when a step fails, unless KEEP=1; the exit
 # code is the first failure's.
@@ -334,7 +350,7 @@ test: tools context
 	$(MAKE) --no-print-directory up || rc=$$?; \
 	if [ $$rc = 0 ]; then $(MAKE) --no-print-directory smoke || rc=$$?; fi; \
 	if [ $$rc = 0 ]; then $(MAKE) --no-print-directory e2e || rc=$$?; fi; \
-	if [ "$(KEEP)" = 1 ]; then echo "test: KEEP=1, leaving the rig running (make -C rig down when done)"; \
+	if [ "$(KEEP)" = 1 ]; then echo "test: KEEP=1, leaving the e2e setup running (make -C e2e-setup down when done)"; \
 	else $(MAKE) --no-print-directory down || true; fi; \
 	if [ $$rc = 0 ]; then echo "test: passed"; else echo "test: FAILED (exit $$rc)"; fi; \
 	exit $$rc
@@ -354,9 +370,9 @@ WHICH ?= fork
 logs: context
 	$(KUBECTL) -n rig-downscaler-$(WHICH) logs -l application=rig-downscaler-$(WHICH)-go-kube-downscaler --tail=100
 
-# Removes what the rig installed. Leaves the argocd namespace (other things may
+# Removes what the e2e setup installed. Leaves the argocd namespace (other things may
 # live there), the registry container, the data-tier operators (never the
-# rig's to remove) and the Argo CD CRDs.
+# e2e setup's to remove) and the Argo CD CRDs.
 down: context
 	-for d in $(DEMOS); do $(KUBECTL) -n $(ARGO_NS) delete application pause-demo-$$d --wait --timeout=180s; done
 	-for d in $(DEMOS); do $(KUBECTL) delete namespace pause-demo-$$d --wait --timeout=300s; done
@@ -365,8 +381,8 @@ down: context
 	-$(HELM) uninstall $(ARGO_RELEASE) -n $(ARGO_NS) --wait
 	-$(KUBECTL) delete namespace rig-downscaler-upstream rig-downscaler-fork --wait --timeout=300s
 
-# Everything the rig installed, gone: Argo CD, the operators, both downscalers,
+# Everything the e2e setup installed, gone: Argo CD, the operators, both downscalers,
 # the demos, their namespaces, CRDs, webhooks, cluster roles and bindings, the
-# registry container the rig started, and rig/.build. Anything else stays.
+# registry container the e2e setup started, and e2e-setup/.build. Anything else stays.
 purge: context
 	@KCTX=$(KCTX) ARGO_NS=$(ARGO_NS) bash $(HERE)/purge.sh

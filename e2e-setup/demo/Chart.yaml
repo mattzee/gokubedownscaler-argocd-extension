@@ -1,0 +1,7 @@
+apiVersion: v2
+name: pause-demo
+description: A small namespace for the pause e2e setup. One Namespace with the pause annotations, pause-image workloads, and optionally the data services from GoKubeDownscaler's sample namespace, which the fork scales.
+type: application
+# The Makefile packages it as 0.1.0-g<content hash>, so every change is a new
+# version Argo CD fetches.
+version: 0.1.0
