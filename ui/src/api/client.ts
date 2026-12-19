@@ -54,7 +54,7 @@ async function argo<T>(url: string, init?: RequestInit): Promise<T | null> {
         text = await res.text();
     } catch (e) {
         if (controller.signal.aborted) {
-            const err: ArgoError = new Error(`No answer from Argo CD within ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
+            const err: ArgoError = new Error(`Argo CD didn't answer within ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
             err.timeout = true;
             throw err;
         }

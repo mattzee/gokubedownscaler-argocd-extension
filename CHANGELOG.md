@@ -24,6 +24,10 @@ Parking is now called pause, and the thing paused is called a namespace.
   is Pause, and the states read Paused, Pausing and Resuming. The flyout has no
   title bar of its own, as Argo CD's panels have none, and names the namespace
   at the top. Paused uses `fa-pause-circle`, Argo CD's own Suspended glyph.
+- **Messages are written for the people who pause and resume**, such as testers,
+  new developers and product owners, rather than in the downscaler's terms.
+  The Argo CD Actions menu reads Pause now, Resume now and Back to normal
+  schedule.
 - The repository name, the extension's registration id and its
   `X-Argo-Extension: parking` header are unchanged.
 

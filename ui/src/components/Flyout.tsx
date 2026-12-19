@@ -2,7 +2,7 @@ import * as React from 'react';
 import {doClear, doPark, doStart} from '../api/status';
 import {useParking} from '../state/useParking';
 import type {FlyoutProps} from '../types/extensions';
-import {DUR_CODE, DURATIONS, INDEFINITELY, UNTIL_WAKE} from './durations';
+import {DUR_CODE, DURATIONS, forOrUntil, INDEFINITELY, UNTIL_WAKE} from './durations';
 import {FONT, glyph, interactive, NoticeBanner} from './parts';
 import {view} from './view';
 
@@ -143,7 +143,7 @@ export function Flyout({application}: FlyoutProps) {
                                     opacity: busy ? 0.6 : 1
                                 }}
                                 {...interactive(busy ? null : () => act(doClear, 'clear'))}>
-                                Back to the schedule ›
+                                Put it back on its normal schedule ›
                             </a>
                         </div>
                     )}
@@ -158,10 +158,10 @@ export function Flyout({application}: FlyoutProps) {
                             borderRadius: '4px',
                             padding: '19px 21px'
                         }}>
-                        <div style={{fontSize: '12.5px', fontWeight: 600, color: '#c04b4f', letterSpacing: '.03em', marginBottom: '9px'}}>BOTH FORCE KEYS ARE SET</div>
+                        <div style={{fontSize: '12.5px', fontWeight: 600, color: '#c04b4f', letterSpacing: '.03em', marginBottom: '9px'}}>TWO SETTINGS CONFLICT</div>
                         <div style={{fontSize: '13.5px', color: '#495763', lineHeight: 1.55}}>
-                            The downscaler is refusing to act on this namespace and reports a scaling invalid error. Neither the schedule nor an on-demand window takes effect until
-                            one key is removed.
+                            It has been told to stay running and to stay paused at the same time, so it does neither, and its schedule is ignored. Clear both settings to put it
+                            back on its schedule. If you are not sure, ask your platform team. The two settings are:
                         </div>
                         <div
                             style={{
@@ -215,7 +215,7 @@ export function Flyout({application}: FlyoutProps) {
                                 background: p.actionBg
                             }}>
                             {p.primary === 'start' && (p.phase === 'parked' || p.phase === 'ondemand')
-                                ? `${p.actionLabel} ${p.phase === 'parked' ? 'FOR ' : 'TO '}${chosen}`.toUpperCase()
+                                ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()
                                 : p.primary === 'park'
                                   ? parkLabel(park)
                                   : p.actionLabel}
@@ -225,8 +225,8 @@ export function Flyout({application}: FlyoutProps) {
                 {/* schedule */}
                 <div style={{borderTop: '1px solid #E7ECEF', paddingTop: '23px'}}>
                     <div style={sectionTitle}>SCHEDULE</div>
-                    <ScheduleRow k='Uptime' v={status.uptime || 'on demand only'} />
-                    <ScheduleRow k='Next transition' v={p.nextTransition || '—'} last />
+                    <ScheduleRow k='Running hours' v={status.uptime || 'None, it runs only when someone resumes it'} />
+                    <ScheduleRow k='Next transition' v={p.nextTransition || 'None'} last />
                 </div>
             </div>
         </div>

@@ -115,7 +115,7 @@ check_optout() {
   local app=parking-demo-optout code
   echo "$app"
   code=$(run_action "$app" resume duration=1h)
-  if [ "$code" != 200 ] && grep -q "pause is not enabled on this namespace" "$tmp/body.$app"; then
+  if [ "$code" != 200 ] && grep -q "Pause is not turned on for this namespace" "$tmp/body.$app"; then
     ok "resume is refused on a namespace that has not opted in (HTTP $code)"
   else
     bad "resume is refused on a namespace that has not opted in" "HTTP $code: $(cat "$tmp/body.$app")"

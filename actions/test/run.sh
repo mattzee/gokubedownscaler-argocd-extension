@@ -160,7 +160,7 @@ echo "opt-in"
 refuse() { # action, fixture, params...
   local out; out=$(run_action "$2" "$1" "${@:3}")
   local label="$1 refused on $2${3:+ (${*:3})}"
-  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "pause is not enabled on this namespace"; then ok "$label"; else bad "$label" "$out"; fi
+  if echo "$out" | grep -q '"level":"fatal"' && echo "$out" | grep -q "Pause is not turned on for this namespace"; then ok "$label"; else bad "$label" "$out"; fi
 }
 for fixture in not-enabled enabled-false no-annotations; do
   refuse resume "$fixture" --param "duration=1h"

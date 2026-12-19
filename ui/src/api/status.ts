@@ -11,7 +11,7 @@ const notTracked = (err: ArgoError | null | undefined) => err && (err.status ===
 export async function getStatus(app: Application): Promise<ParkingStatus> {
     const ns = destNamespace(app);
     const name = app && app.metadata ? app.metadata.name : '';
-    if (!ns) throw new Error('This Application has no destination namespace.');
+    if (!ns) throw new Error("This Application doesn't name a namespace, so there is nothing to pause.");
     let nsObj: KubeObject;
     try {
         nsObj = await getResource(app, {version: 'v1', kind: 'Namespace', name: ns});

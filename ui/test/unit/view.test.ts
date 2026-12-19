@@ -30,14 +30,14 @@ test('Parking, before the downscaler scans: waiting for it, not "terminating"', 
     const v = view(parkedJustNow([deploy('web', 2, 2), sts('data', 2, 2)], [pod('web-1', 'Running'), pod('web-2', 'Running'), pod('data-0', 'Running')]), JUL_NOW);
     expect(v.phase).toBe('parking');
     expect(v.label).toBe('Pausing');
-    expect(v.sub).toBe('Waiting for the downscaler to scale 2 workloads to zero.');
-    expect(v.sub).not.toMatch(/terminating/);
+    expect(v.sub).toBe('Stopping 2 services.');
+    expect(v.sub).not.toMatch(/shutting down/);
 });
 
 test('Parking, after the downscaler scales: pods still terminating', () => {
     const v = view(parkedJustNow([parkedDeploy('web', 2)], [pod('web-1', 'Terminating')]), JUL_NOW);
     expect(v.phase).toBe('parking');
-    expect(v.sub).toBe('Scaling to zero — 1 pod still terminating.');
+    expect(v.sub).toBe('Stopping. Some services are still shutting down.');
 });
 
 test('back to the schedule: offered for a park or on-demand window, not when the schedule parked it', () => {
@@ -63,16 +63,16 @@ describe('park options', () => {
         const p = v(fixtures.alwaysUp, JUL_NOW);
         expect(p.parkOptions).toEqual(['1h', '2h', '4h', 'End of day', 'Indefinitely']);
         expect(p.parkDefault).toBe('2h');
-        expect(p.detail).toBe('Running on its schedule, which keeps it up around the clock.');
-        expect(p.nextTransition).toBe('None: up around the clock');
-        expect(p.parkNote).toBe('Its schedule never pauses it, so choose how long to pause it for.');
+        expect(p.detail).toBe('Its schedule keeps it running all the time. If nobody needs it, you can pause it now.');
+        expect(p.nextTransition).toBe('None, it always runs');
+        expect(p.parkNote).toBe('Its schedule never pauses it, so pick how long to pause it for. Indefinitely keeps it paused until someone resumes it.');
     });
 
     test('parked indefinitely: with start and back to the schedule on offer', () => {
         const p = v(fixtures.parkedOpen, JUL_NOW);
         expect(p.label).toBe('Paused');
-        expect(p.sub).toBe('Paused indefinitely.');
-        expect(p.nextTransition).toBe('None: paused indefinitely');
+        expect(p.sub).toBe('Paused until someone resumes it.');
+        expect(p.nextTransition).toBe('None, it stays paused until someone resumes it');
         expect(p.showStart).toBe(true);
         expect(p.showScheduleLink).toBe(true);
     });

@@ -77,7 +77,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 Argo gives __item-name `margin: auto 0`; PAUSE has no rows below
                 it, so pin the caption under the value. */}
             <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: '#E96D76'} : null)}>
-                {stale ? 'Status may be stale. Cannot reach Argo CD.' : p.sub}
+                {stale ? "Can't reach Argo CD, so this may be out of date." : p.sub}
             </div>
         </div>
     );

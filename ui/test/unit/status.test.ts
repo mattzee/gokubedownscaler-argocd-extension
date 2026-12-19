@@ -44,7 +44,7 @@ describe('deriveStatus', () => {
     test('a window that has not started yet holds the namespace and ignores the schedule', () => {
         const s = status({now: JAN_NOW, annotations: {...fixtures.scheduled.annotations, [ANN.fd]: span(JAN_NOW + HOUR, JAN_NOW + 2 * HOUR)}});
         expect(s.state).toBe('pinned');
-        expect(s.warnings[0]).toMatch(/A force-downtime window starts .* ignores the schedule/);
+        expect(s.warnings[0]).toMatch(/A planned change \(force-downtime\) starts .* its schedule is ignored/);
     });
 
     test('both windows active is misconfigured; one expired and one active is not', () => {
@@ -79,6 +79,6 @@ describe('deriveStatus', () => {
     test('an unparseable schedule is a warning, not a crash', () => {
         const s = status({now: JUL_NOW, annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'weekdays 9 to 5'}});
         expect(s.state).toBe('parked');
-        expect(s.warnings[0]).toMatch(/unparseable uptime schedule/);
+        expect(s.warnings[0]).toMatch(/The schedule can't be read/);
     });
 });

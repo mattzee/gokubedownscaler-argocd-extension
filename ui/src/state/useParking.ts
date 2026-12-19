@@ -93,31 +93,31 @@ export function useParking(application: Application) {
                 if (fu === fuBefore && fd === fdBefore) {
                     // Nothing changed: explain why rather than silently "succeeding".
                     if (label === 'park') {
-                        warn('Nothing changed. The pause window was not written; check the events on the Namespace in Argo CD.');
+                        warn("Nothing changed. The pause wasn't saved. Try again, or check the namespace's events in Argo CD.");
                     } else if (label === 'clear') {
-                        warn('Nothing changed. Both force keys are still set, so the clear did not take. Check the events on the Namespace in Argo CD; it is still misconfigured.');
+                        warn("Nothing changed. The two settings are still there, so it still needs attention. Check the namespace's events in Argo CD, or ask your platform team.");
                     } else {
-                        warn('No change — the annotations were already in this state.');
+                        warn('Nothing changed. It was already set this way.');
                     }
                 } else if (fu !== fuBefore && fu) {
-                    ok('Resume window written. The downscaler resumes the namespace on its next scan — nothing has scaled yet.');
+                    ok('Resume saved. Its services start within a minute or two.');
                 } else if (fd !== fdBefore && fd) {
                     // "true" is an open-ended pause, not a window.
                     ok(
                         fd.toLowerCase() === 'true'
-                            ? 'Paused indefinitely. The downscaler pauses the namespace on its next scan — nothing has scaled yet.'
-                            : 'Pause window written. The downscaler pauses the namespace on its next scan — nothing has scaled yet.'
+                            ? 'Paused until someone resumes it. Its services stop within a minute or two.'
+                            : 'Pause saved. Its services stop within a minute or two.'
                     );
                 } else {
                     // Force keys were dropped: the schedule alone now decides.
-                    ok('Force annotations cleared; the schedule now decides.');
+                    ok('Back on its normal schedule.');
                 }
             })
             .catch((err: ArgoError) => {
                 if (err.timeout) {
                     // The request may have reached Argo CD before the answer was
                     // lost, so the action may have run. Say so, and read the state.
-                    setNotice({kind: 'warn', text: `${err.message} The action may still have been applied; the panel refreshes on its own.`});
+                    setNotice({kind: 'warn', text: `${err.message} The change may still have gone through. This panel updates on its own.`});
                     refreshRef.current();
                     return;
                 }

@@ -14,7 +14,7 @@ configs:
         local hasWindow = ann["downscaler/force-uptime"] ~= nil or ann["downscaler/force-downtime"] ~= nil
         
         actions["resume"] = {
-          ["displayName"] = "Resume (on demand)",
+          ["displayName"] = "Resume now",
           ["iconClass"] = "fa fa-fw fa-clock",
           ["disabled"] = not enabled,
           -- duration: 1h | 2h | 4h | 8h, or until: whole Unix seconds (one of the two)
@@ -29,7 +29,7 @@ configs:
           ["params"] = { { ["name"] = "duration" }, { ["name"] = "until" } },
         }
         actions["clear"] = {
-          ["displayName"] = "Clear pause or resume window",
+          ["displayName"] = "Back to normal schedule",
           ["iconClass"] = "fa fa-fw fa-eraser",
           ["disabled"] = not enabled or not hasWindow,
         }
@@ -46,7 +46,7 @@ configs:
           do
             local ann = obj.metadata.annotations
             if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
-              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
+              error("Pause is not turned on for this namespace. Ask your platform team to add the annotation namespace-pause/enabled: \"true\".", 0)
             end
           end
           -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
@@ -141,7 +141,7 @@ configs:
           do
             local ann = obj.metadata.annotations
             if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
-              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
+              error("Pause is not turned on for this namespace. Ask your platform team to add the annotation namespace-pause/enabled: \"true\".", 0)
             end
           end
           -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
@@ -246,7 +246,7 @@ configs:
           do
             local ann = obj.metadata.annotations
             if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
-              error("pause is not enabled on this namespace: it needs the annotation namespace-pause/enabled: \"true\"", 0)
+              error("Pause is not turned on for this namespace. Ask your platform team to add the annotation namespace-pause/enabled: \"true\".", 0)
             end
           end
           -- Clear: remove both force keys and hand the namespace back to its schedule.

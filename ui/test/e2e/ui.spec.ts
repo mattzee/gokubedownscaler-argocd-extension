@@ -87,7 +87,7 @@ test('with no schedule zone, times still render labelled (viewer zone)', async (
 test('AppView shows an empty state when pause is not enabled', async ({page}) => {
     await mount(page, 'appView', fixtures.notEnabled);
     const body = page.locator('#root');
-    await expect(body).toContainText(/not enabled/i);
+    await expect(body).toContainText(/not turned on/i);
     // And it must not render the live START control.
     await expect(page.getByRole('button', {name: /RESUME/})).toHaveCount(0);
 });
@@ -95,15 +95,24 @@ test('AppView shows an empty state when pause is not enabled', async ({page}) =>
 test("a Namespace missing from the Application's Git source says how to fix it", async ({page}) => {
     await mount(page, 'appView', fixtures.untracked);
     const body = page.locator('#root');
-    await expect(body).toContainText(/not declared in this Application's Git source/i);
+    await expect(body).toContainText(/isn't part of this Application in Git/i);
     await expect(page.getByRole('button', {name: /RESUME/})).toHaveCount(0);
 });
 
 // ---- AppView ON DEMAND card is phase-driven ---------------------------------------
+test('End of day buttons say UNTIL, not FOR, in the flyout and the AppView', async ({page}) => {
+    await mount(page, 'flyout', fixtures.parked);
+    await page.getByRole('radio', {name: 'End of day'}).click();
+    await expect(page.getByRole('button', {name: 'RESUME UNTIL END OF DAY'})).toBeVisible();
+    await mount(page, 'appView', fixtures.ondemand);
+    await page.getByRole('radio', {name: 'End of day'}).click();
+    await expect(page.getByRole('button', {name: 'KEEP IT RUNNING UNTIL END OF DAY'})).toBeVisible();
+});
+
 test('on an on-demand namespace, AppView offers to extend the window', async ({page}) => {
     await mount(page, 'appView', fixtures.ondemand);
     await expect(page.locator('#root')).toContainText('Running on demand');
-    await expect(page.getByRole('button', {name: 'EXTEND TO 2H'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'KEEP IT RUNNING FOR 2H'})).toBeVisible();
 });
 
 test('AppView offers RESUME only when the phase allows it (paused)', async ({page}) => {
@@ -113,7 +122,7 @@ test('AppView offers RESUME only when the phase allows it (paused)', async ({pag
 
 test('AppView hides RESUME on a misconfigured namespace', async ({page}) => {
     await mount(page, 'appView', fixtures.misconfigured);
-    await expect(page.locator('#root')).toContainText('Misconfigured');
+    await expect(page.locator('#root')).toContainText('Needs attention');
     await expect(page.getByRole('button', {name: /RESUME/})).toHaveCount(0);
     await expect(page.getByRole('button')).toHaveCount(0);
 });
@@ -127,14 +136,14 @@ test('two clicks in one task while a resume is in flight fire exactly one resume
         (el as HTMLElement).click();
         (el as HTMLElement).click();
     });
-    await expect(page.locator('#root')).toContainText('Resume window written.');
+    await expect(page.locator('#root')).toContainText('Resume saved.');
     expect(fake.calls.resume).toBe(1);
 });
 
 test('AppView renders the action feedback banner after RESUME', async ({page}) => {
     await mount(page, 'appView', fixtures.parked);
     await page.getByRole('button', {name: /RESUME IT NOW FOR/}).click();
-    await expect(page.locator('#root')).toContainText('Resume window written. The downscaler resumes the namespace on its next scan — nothing has scaled yet.');
+    await expect(page.locator('#root')).toContainText('Resume saved. Its services start within a minute or two.');
 });
 
 // ---- actions: what each control asks Argo to run ------------------------------------
@@ -148,7 +157,7 @@ test('actions: RESUME FOR 2h runs resume with the 2h preset on the Namespace', a
 test("actions: End of day runs resume until midnight in the schedule's zone", async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.parked); // Wed 22:00 NZST
     await page.getByRole('radio', {name: 'End of day'}).click();
-    await page.getByRole('button', {name: /RESUME FOR END OF DAY/i}).click();
+    await page.getByRole('button', {name: 'RESUME UNTIL END OF DAY'}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     // Thu 00:00 NZST = Wed 12:00 UTC.
     expect(fake.calls.actions[0].params).toEqual({until: String(Date.parse('2026-07-15T12:00:00Z') / 1000)});
@@ -160,7 +169,7 @@ test('actions: PAUSE NOW on schedule holds it down until the schedule next resum
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     // Next wake: Fri 08:00 NZDT = Thu 19:00 UTC.
     expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {until: String(Date.parse('2026-01-15T19:00:00Z') / 1000)}});
-    await expect(page.locator('#root')).toContainText(/Pause window written/i);
+    await expect(page.locator('#root')).toContainText(/Pause saved/i);
 });
 
 test("actions: 'Pause it now instead' on demand pauses until the schedule next resumes it", async ({page}) => {
@@ -169,32 +178,32 @@ test("actions: 'Pause it now instead' on demand pauses until the schedule next r
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     // Next wake: Thu 08:00 NZST = Wed 20:00 UTC.
     expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {until: String(Date.parse('2026-07-15T20:00:00Z') / 1000)}});
-    await expect(page.locator('#root')).toContainText(/Pause window written/i);
+    await expect(page.locator('#root')).toContainText(/Pause saved/i);
 });
 
 test('actions: with no scheduled resume, pause offers the durations and pauses for the one chosen', async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.alwaysUp);
-    await expect(page.getByText('Its schedule never pauses it, so choose how long to pause it for.')).toBeVisible();
+    await expect(page.getByText('Its schedule never pauses it, so pick how long to pause it for. Indefinitely keeps it paused until someone resumes it.')).toBeVisible();
     await expect(page.getByRole('radio', {name: /^Until /})).toHaveCount(0);
     await page.getByRole('button', {name: 'PAUSE FOR 2H'}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {duration: '2h'}});
-    await expect(page.locator('#root')).toContainText(/Pause window written/i);
+    await expect(page.locator('#root')).toContainText(/Pause saved/i);
     await expect(page.locator('#root')).not.toContainText(/Nothing to pause/i);
 });
 
 test('actions: paused by a pause window, it can go back to the schedule or resume on demand', async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.parkedWindow);
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
-    await page.getByRole('button', {name: /Back to the schedule/i}).click();
+    await page.getByRole('button', {name: /back on its normal schedule/i}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0].action).toBe('clear');
-    await expect(page.locator('#root')).toContainText(/schedule now decides/i);
+    await expect(page.locator('#root')).toContainText('Back on its normal schedule.');
 });
 
 test('actions: running on demand, it can go back to the schedule', async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.ondemand);
-    await page.getByRole('button', {name: /Back to the schedule/i}).click();
+    await page.getByRole('button', {name: /back on its normal schedule/i}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0].action).toBe('clear');
 });
@@ -202,7 +211,7 @@ test('actions: running on demand, it can go back to the schedule', async ({page}
 test('actions: paused by its schedule, there is no window to go back from', async ({page}) => {
     await mount(page, 'flyout', fixtures.parked);
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
-    await expect(page.getByRole('button', {name: /Back to the schedule/i})).toHaveCount(0);
+    await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toHaveCount(0);
 });
 
 test('actions: pause indefinitely writes an open-ended pause', async ({page}) => {
@@ -213,22 +222,22 @@ test('actions: pause indefinitely writes an open-ended pause', async ({page}) =>
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {duration: 'open'}});
     // Written; the fake scales nothing, as before the downscaler's next scan.
-    await expect(page.locator('#root')).toContainText('Paused indefinitely. The downscaler pauses the namespace on its next scan — nothing has scaled yet.');
-    await expect(page.locator('#root')).not.toContainText('Pause window written');
+    await expect(page.locator('#root')).toContainText('Paused until someone resumes it. Its services stop within a minute or two.');
+    await expect(page.locator('#root')).not.toContainText('Pause saved');
     await expect(page.locator('#root')).toContainText('Pausing');
 });
 
 test('actions: paused open-ended, it can be resumed or sent back to the schedule', async ({page}) => {
     await mount(page, 'flyout', fixtures.parkedOpen);
-    await expect(page.locator('#root')).toContainText('It stays paused until someone resumes it or sends it back to the schedule.');
+    await expect(page.locator('#root')).toContainText('It stays paused until someone resumes it or puts it back on its schedule.');
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
-    await expect(page.getByRole('button', {name: /Back to the schedule/i})).toBeVisible();
-    await expect(page.locator('#root')).not.toContainText('Pinned');
+    await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toBeVisible();
+    await expect(page.locator('#root')).not.toContainText('Locked');
 });
 
-test('actions: CLEAR BOTH WINDOWS runs clear', async ({page}) => {
+test('actions: CLEAR BOTH SETTINGS runs clear', async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.misconfigured);
-    await page.getByRole('button', {name: /CLEAR BOTH WINDOWS/i}).click();
+    await page.getByRole('button', {name: /CLEAR BOTH SETTINGS/i}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0].action).toBe('clear');
 });
@@ -255,7 +264,7 @@ test('actions: an action Argo never answers times out instead of showing Applyin
     await open(page, 'flyout');
     await page.getByRole('button', {name: /RESUME FOR 2H/i}).click();
     await expect(page.locator('#root')).toContainText('Applying…');
-    await expect(page.locator('#root')).toContainText('No answer from Argo CD within 15 seconds. The action may still have been applied', {timeout: 25_000});
+    await expect(page.locator('#root')).toContainText("Argo CD didn't answer within 15 seconds. The change may still have gone through", {timeout: 25_000});
     await expect(page.locator('#root')).not.toContainText('Applying…');
 });
 
@@ -265,7 +274,7 @@ test('StatusPanel shows a stale cue when the poll starts failing after data', as
     await expect(page.locator('#root')).toContainText('Paused');
     fake.failReads = true;
     // The poll interval is 5s; wait for a failing poll to land.
-    await expect(page.locator('#root')).toContainText(/stale/i, {timeout: 8000});
+    await expect(page.locator('#root')).toContainText(/out of date/i, {timeout: 8000});
 });
 
 // ---- accessibility: controls are keyboard reachable ---------------------------------
@@ -297,19 +306,19 @@ test('clearing a still-misconfigured namespace reports the clear failed, not a p
     // The action answers OK but changes nothing, so act() hits the no-op branch;
     // it must use the clear-specific message.
     await mount(page, 'flyout', fixtures.misconfigured, {noop: true});
-    await page.getByRole('button', {name: /CLEAR BOTH WINDOWS/i}).click();
-    await expect(page.locator('#root')).toContainText(/still set|did not take|still misconfigured/i);
-    await expect(page.locator('#root')).not.toContainText(/around the clock/i);
+    await page.getByRole('button', {name: /CLEAR BOTH SETTINGS/i}).click();
+    await expect(page.locator('#root')).toContainText(/still needs attention/i);
+    await expect(page.locator('#root')).not.toContainText(/always running/i);
 });
 
 // ---- pinned gets its own action label -------------------------------------------------
-test('a pinned namespace shows CLEAR FORCE VALUE, not CLEAR BOTH WINDOWS', async ({page}) => {
+test('a locked namespace shows CLEAR THE SETTING, not CLEAR BOTH SETTINGS', async ({page}) => {
     await mount(page, 'flyout', fixtures.pinned);
     const body = page.locator('#root');
-    await expect(body).toContainText('CLEAR FORCE VALUE');
-    await expect(body).not.toContainText('CLEAR BOTH WINDOWS');
+    await expect(body).toContainText('CLEAR THE SETTING');
+    await expect(body).not.toContainText('CLEAR BOTH SETTINGS');
     // Says what is pinned and why.
-    await expect(body).toContainText('force-uptime is set to "true", so it stays up until someone clears it.');
+    await expect(body).toContainText('A setting keeps it running until someone clears it (force-uptime is "true").');
 });
 
 // ---- the poll is not recreated on parent re-render ------------------------------------
@@ -331,7 +340,7 @@ test('re-rendering the panel with a fresh application object does not multiply p
 for (const [name, fixture, button] of [
     ['pause', fixtures.alwaysUp, 'PAUSE FOR 2H'],
     ['resume', fixtures.parked, 'RESUME FOR 2H'],
-    ['clear', fixtures.misconfigured, 'CLEAR BOTH WINDOWS']
+    ['clear', fixtures.misconfigured, 'CLEAR BOTH SETTINGS']
 ] as const) {
     test(`the ${name} action is placed above the schedule, not in a footer`, async ({page}) => {
         await mount(page, 'flyout', fixture);
@@ -361,9 +370,9 @@ test('the action banner clears after the state changes', async ({page}) => {
     // state, and the banner retires.
     const fake = await mount(page, 'flyout', fixtures.parked);
     await page.getByRole('button', {name: /RESUME FOR/i}).click();
-    await expect(page.locator('#root')).toContainText(/window written/i, {timeout: 10000});
+    await expect(page.locator('#root')).toContainText(/Resume saved/i, {timeout: 10000});
     delete fake.cluster.annotations!['downscaler/force-uptime'];
-    await expect(page.locator('#root')).not.toContainText(/window written/i, {timeout: 15000});
+    await expect(page.locator('#root')).not.toContainText(/Resume saved/i, {timeout: 15000});
 });
 
 // ---- no runtime webfont fetch -------------------------------------------------------
@@ -387,7 +396,7 @@ test("the extension calls only Argo's API, marked as its own, and nothing else",
     });
     await mount(page, 'flyout', fixtures.parked);
     await page.getByRole('button', {name: /RESUME FOR/i}).click();
-    await expect(page.locator('#root')).toContainText(/window written/i);
+    await expect(page.locator('#root')).toContainText(/Resume saved/i);
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every(s => new URL(s.url).pathname.startsWith('/api/v1/applications/demo/') && s.ext === 'parking')).toBe(true);
 });
@@ -403,7 +412,7 @@ async function panelItem(page: Page, cluster: StatusInput) {
 test('told to be up with workloads not ready shows Resuming, not Running', async ({page}) => {
     const item = await panelItem(page, fixtures.starting);
     await expect(item).toContainText('Resuming');
-    await expect(item).toContainText('1 of 3 workloads ready.');
+    await expect(item).toContainText('1 of 3 services ready.');
     await expect(item).not.toContainText('Running');
     await expect(item.locator('i.fa-circle-notch')).toHaveCount(1);
 });
@@ -411,7 +420,7 @@ test('told to be up with workloads not ready shows Resuming, not Running', async
 test('pods waiting for a node show Resuming with the hourglass, told apart from an ordinary resume', async ({page}) => {
     const item = await panelItem(page, fixtures.startingCapacity);
     await expect(item).toContainText('Resuming');
-    await expect(item).toContainText('2 pods waiting for a node.');
+    await expect(item).toContainText('Waiting for the cluster to make room for some services.');
     await expect(item.locator('i.fa-hourglass-half')).toHaveCount(1);
     await expect(item.locator('i.fa-circle-notch')).toHaveCount(0);
 });
@@ -425,7 +434,7 @@ test('once every workload is ready the panel says Running on demand', async ({pa
 test('Resuming offers no RESUME in the AppView, and says why', async ({page}) => {
     await mount(page, 'appView', fixtures.starting);
     await expect(page.locator('#root')).toContainText('Resuming');
-    await expect(page.locator('#root')).toContainText('Resume on demand is not available while resuming.');
+    await expect(page.locator('#root')).toContainText("You can't resume on demand while the namespace is resuming.");
     await expect(page.getByRole('button')).toHaveCount(0);
 });
 
@@ -434,16 +443,16 @@ test('pausing: right after PAUSE NOW, before the downscaler scans, it shows Paus
     // downscaler's next scan: the workloads still want their replicas.
     await mount(page, 'flyout', fixtures.scheduled);
     await page.getByRole('button', {name: 'PAUSE UNTIL FRI, 08:00 NZDT'}).click();
-    await expect(page.locator('#root')).toContainText(/Pause window written/i);
+    await expect(page.locator('#root')).toContainText(/Pause saved/i);
     await expect(page.locator('#root')).toContainText('Pausing');
-    await expect(page.locator('#root')).toContainText('The downscaler scales the workloads to zero on its next scan');
-    await expect(page.locator('#root')).not.toContainText('still terminating');
+    await expect(page.locator('#root')).toContainText('The pause is saved. Its services stop within a minute or two');
+    await expect(page.locator('#root')).not.toContainText('still shutting down');
 });
 
 test('pausing: pods still terminating after the pause show Pausing', async ({page}) => {
     const item = await panelItem(page, fixtures.parking);
     await expect(item).toContainText('Pausing');
-    await expect(item).toContainText('3 pods still terminating.');
+    await expect(item).toContainText('Stopping. Some services are still shutting down.');
 });
 
 // The Parking and Starting glyphs must keep turning under the OS "Reduce

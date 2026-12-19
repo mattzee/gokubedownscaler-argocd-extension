@@ -95,7 +95,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
     try {
         ws = parseUptime(st.uptime);
     } catch (err) {
-        st.warnings.push('unparseable uptime schedule: ' + (err as Error).message);
+        st.warnings.push("The schedule can't be read: " + (err as Error).message);
     }
     if (ws.length) st.timezone = ws[0].tz;
     st.scheduledUp = isUp(ws, now);
@@ -113,7 +113,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
         }).format(new Date(ms));
     if (fu.active && fd.active) {
         st.state = 'misconfigured';
-        st.warnings.push('both force-uptime and force-downtime are active; the downscaler refuses to scale this namespace');
+        st.warnings.push('It has been told to stay running and to stay paused at the same time, so nothing changes until one setting is removed.');
     } else if (fd.active) {
         if (fd.absolute) {
             st.state = 'parked';
@@ -124,7 +124,7 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
             st.openEnded = true;
         } else {
             st.state = 'pinned';
-            st.warnings.push(`force-downtime is set to "${fd.raw}", so it stays parked until someone clears it.`);
+            st.warnings.push(`A setting keeps it paused until someone clears it (force-downtime is "${fd.raw}").`);
         }
     } else if (fu.active) {
         st.onDemand = true;
@@ -133,20 +133,20 @@ export function deriveStatus(inp: StatusInput): ParkingStatus {
             st.comesDownAt = iso(fu.to);
         } else {
             st.state = 'pinned';
-            st.warnings.push(`force-uptime is set to "${fu.raw}", so it stays up until someone clears it.`);
+            st.warnings.push(`A setting keeps it running until someone clears it (force-uptime is "${fu.raw}").`);
         }
     } else if (fu.other || fd.other) {
         const k = fu.other ? 'force-uptime' : 'force-downtime';
         st.state = 'pinned';
-        st.warnings.push(`${k} holds "${(fu.other ? fu : fd).raw}", which this panel cannot read. The downscaler follows it instead of the schedule.`);
+        st.warnings.push(`A setting this panel can't read (${k} is "${(fu.other ? fu : fd).raw}") overrides its schedule until someone clears it.`);
     } else if (fu.pending || fd.pending) {
         const f = fu.pending ? fu : fd,
             k = fu.pending ? 'force-uptime' : 'force-downtime';
         st.state = 'pinned';
         st.warnings.push(
             f.absolute
-                ? `A ${k} window starts ${when(f.from)}. Until then the downscaler leaves the namespace as it is and ignores the schedule.`
-                : `${k} is set to "${f.raw}" and not active now. While it is set, the downscaler ignores the schedule.`
+                ? `A planned change (${k}) starts ${when(f.from)}. Until then it stays as it is and its schedule is ignored.`
+                : `A setting (${k} is "${f.raw}") isn't active yet. While it is there, its schedule is ignored.`
         );
     } else if (st.scheduledUp) {
         st.state = 'scheduled-up';

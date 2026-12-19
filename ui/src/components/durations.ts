@@ -4,5 +4,8 @@ export const DURATIONS = ['1h', '2h', '4h', 'End of day'];
 // "indefinitely": until someone resumes it or sends it back to the schedule.
 export const UNTIL_WAKE = 'Until it resumes';
 export const INDEFINITELY = 'Indefinitely';
+// A button names hours with "for" and End of day with "until": RESUME FOR 2H,
+// RESUME UNTIL END OF DAY.
+export const forOrUntil = (choice: string): string => (choice === 'End of day' ? 'UNTIL' : 'FOR');
 export const PARK_DURATIONS = [...DURATIONS, INDEFINITELY];
 export const DUR_CODE: Record<string, string> = {'1h': '1h', '2h': '2h', '4h': '4h', 'End of day': 'eod', [UNTIL_WAKE]: 'wake', [INDEFINITELY]: 'open'};

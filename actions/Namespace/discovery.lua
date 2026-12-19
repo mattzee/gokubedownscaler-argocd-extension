@@ -9,7 +9,7 @@ local enabled = ann["namespace-pause/enabled"] == "true" or ann["environment-par
 local hasWindow = ann["downscaler/force-uptime"] ~= nil or ann["downscaler/force-downtime"] ~= nil
 
 actions["resume"] = {
-  ["displayName"] = "Resume (on demand)",
+  ["displayName"] = "Resume now",
   ["iconClass"] = "fa fa-fw fa-clock",
   ["disabled"] = not enabled,
   -- duration: 1h | 2h | 4h | 8h, or until: whole Unix seconds (one of the two)
@@ -24,7 +24,7 @@ actions["pause"] = {
   ["params"] = { { ["name"] = "duration" }, { ["name"] = "until" } },
 }
 actions["clear"] = {
-  ["displayName"] = "Clear pause or resume window",
+  ["displayName"] = "Back to normal schedule",
   ["iconClass"] = "fa fa-fw fa-eraser",
   ["disabled"] = not enabled or not hasWindow,
 }

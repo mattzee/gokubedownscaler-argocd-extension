@@ -2,7 +2,7 @@ import * as React from 'react';
 import {doStart} from '../api/status';
 import {useParking} from '../state/useParking';
 import type {AppViewProps} from '../types/extensions';
-import {DUR_CODE, DURATIONS} from './durations';
+import {DUR_CODE, DURATIONS, forOrUntil} from './durations';
 import {FONT, interactive, NoticeBanner} from './parts';
 import {view} from './view';
 
@@ -60,14 +60,14 @@ export function AppView({application}: AppViewProps) {
         return (
             <div style={{fontFamily: FONT, padding: '34px 38px', color: '#8FA4B1', fontSize: '15px', lineHeight: 1.6, maxWidth: '70ch'}}>
                 {status.tracked === false
-                    ? `Pausing is not enabled for namespace ${status.namespace || '(unknown)'}: the Namespace is not declared in this Application's Git source, so Argo CD cannot read or act on it. Add the Namespace manifest, with namespace-pause/enabled: "true", to use pause.`
-                    : `Pausing is not enabled for namespace ${status.namespace || '(unknown)'}.`}
+                    ? `Pause is not set up for namespace ${status.namespace || '(unknown)'}. Argo CD can't see the namespace because it isn't part of this Application in Git. Ask your platform team to add it, with namespace-pause/enabled: "true".`
+                    : `Pause is not turned on for namespace ${status.namespace || '(unknown)'}. Ask your platform team to turn it on.`}
             </div>
         );
     }
     const p = view(status);
-    const parkedBy = status.openEnded ? 'Paused indefinitely' : status.forceDowntime ? 'Paused by a pause window' : 'Paused by schedule';
-    const currently = p.phase === 'parked' ? parkedBy : p.phase === 'scheduled' ? 'Running on schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
+    const parkedBy = status.openEnded ? 'Paused until someone resumes it' : status.forceDowntime ? 'Paused by someone' : 'Paused by its schedule';
+    const currently = p.phase === 'parked' ? parkedBy : p.phase === 'scheduled' ? 'Running on its schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
 
     const pill = (label: string) => {
         const active = label === chosen;
@@ -114,13 +114,13 @@ export function AppView({application}: AppViewProps) {
             <div style={{width: '640px', maxWidth: '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '32px'}}>
                 <Card>
                     <CardTitle>SCHEDULE</CardTitle>
-                    <Row k='Uptime' v={status.uptime || 'on demand only'} />
-                    <Row k='Timezone' v={status.timezone || '—'} />
-                    <Row k='Next transition' v={p.nextTransition || '—'} />
+                    <Row k='Running hours' v={status.uptime || 'None, it runs only when someone resumes it'} />
+                    <Row k='Timezone' v={status.timezone || 'None'} />
+                    <Row k='Next transition' v={p.nextTransition || 'None'} />
                     <Row k='Currently' v={currently} color={p.color} />
                     <Row k='Defined in' v='Git' last />
                     <div style={{marginTop: '20px', fontSize: '14px', color: '#8FA4B1', lineHeight: 1.6}}>
-                        The schedule is policy and lives in Git. Changing it goes through review; this view is read only.
+                        The schedule is set in Git, so you can't change it here. To change it, open a pull request or ask your platform team.
                     </div>
                 </Card>
                 {/* Driven by the same phase model as the flyout, so it never
@@ -135,15 +135,15 @@ export function AppView({application}: AppViewProps) {
                     )}
                     <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6, marginBottom: '22px'}}>
                         {p.showStart
-                            ? 'Resuming for a window overrides the schedule until it expires, then the schedule takes over again.'
+                            ? 'Resuming keeps it running for the time you pick. After that, it goes back to its schedule.'
                             : p.primary === 'clear'
-                              ? 'This namespace is misconfigured. Clear the force windows from the status panel before resuming on demand.'
-                              : `Resume on demand is not available while ${p.label.toLowerCase()}.`}
+                              ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
+                              : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
                     </div>
                     {p.showStart && <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(pill)}</div>}
                     {p.showStart && (
                         <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '24px'}}>
-                            <span style={{fontSize: '14px', color: '#8FA4B1'}}>Ready in about three minutes from cold</span>
+                            <span style={{fontSize: '14px', color: '#8FA4B1'}}>Ready in about three minutes</span>
                             <span
                                 // Labelled "start" (the resume action) and gated on busy, so a double-click can't fire two mutations.
                                 {...interactive(busy ? null : () => act((a, s) => doStart(a, s, DUR_CODE[chosen] || '1h'), 'start'))}
@@ -158,7 +158,8 @@ export function AppView({application}: AppViewProps) {
                                     color: '#F8FBFB',
                                     background: '#00A2B3'
                                 }}>
-                                {`${p.startTitle || 'RESUME'} ${chosen}`.toUpperCase()}
+                                {/* The card title ends in FOR (RESUME IT NOW FOR); End of day reads UNTIL. */}
+                                {`${(p.startTitle || 'RESUME FOR').replace(/ FOR$/, '')} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()}
                             </span>
                         </div>
                     )}
@@ -168,15 +169,15 @@ export function AppView({application}: AppViewProps) {
             {/* right column */}
             <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: '32px', minWidth: '280px'}}>
                 <Card extra={{flex: 1}}>
-                    <CardTitle>{'WORKLOADS IN ' + (status.namespace || '').toUpperCase()}</CardTitle>
+                    <CardTitle>{'SERVICES IN ' + (status.namespace || '').toUpperCase()}</CardTitle>
                     <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6}}>
-                        {'Replica counts and readiness live in the Argo resource tree — switch to the '}
+                        {'To see each service and whether it is ready, switch to the '}
                         <span style={{fontWeight: 500}}>Tree</span>
                         {' or '}
                         <span style={{fontWeight: 500}}>Pods</span>
-                        {' view to see them. When this namespace is paused, its workloads are scaled to zero but Argo still reports the Application '}
+                        {' view. While this namespace is paused, Argo CD still shows the Application as '}
                         <span style={{fontWeight: 500}}>Healthy</span>
-                        {", so this Pause view is the honest signal for the namespace's state."}
+                        {', so check this Pause view to see whether the namespace is actually running.'}
                     </div>
                 </Card>
             </div>
