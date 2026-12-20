@@ -106,7 +106,7 @@ export async function getStatus(app: Application): Promise<PauseStatus> {
     try {
         tree = await getTree(app);
     } catch (err) {
-        throw new Error(`Couldn't read the services in namespace ${ns} from Argo CD: ${(err as Error).message}`);
+        throw new Error(`Couldn't read the services in namespace ${ns} from Argo CD: ${(err as Error).message}`, {cause: err});
     }
     const inNs = ((tree && tree.nodes) || []).filter(n => n.namespace === ns);
     const refs = inNs.filter(n => WORKLOAD_KINDS[`${n.group || ''}/${n.kind}`]);
