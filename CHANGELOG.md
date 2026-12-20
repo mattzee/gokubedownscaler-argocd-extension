@@ -3,9 +3,11 @@
 Each release's notes on GitHub are its section below. A release candidate
 (`v0.2.0-rc.1`) uses the section of the version it leads to (`v0.2.0`).
 
-## Unreleased
+## v0.2.0
 
-Parking is now called pause, and the thing paused is called a namespace.
+The extension is rebuilt in TypeScript, parking gains choices and an
+indefinite option, and the actions now enforce the opt-in. Parking is now
+called pause, and the thing paused is called a namespace.
 
 ### Breaking
 
@@ -13,31 +15,7 @@ Parking is now called pause, and the thing paused is called a namespace.
   `resume`; `clear` is unchanged. Argo CD RBAC grants change with them, to
   `action//Namespace/pause` and `action//Namespace/resume`: update your policy
   (see `examples/values-rbac.yaml`) and the actions in argocd-cm (regenerate
-  from `examples/values-parking-actions.yaml`) in the same rollout.
-
-### Changed
-
-- **The opt-in annotation is `namespace-pause/enabled`.** The old name,
-  `environment-parking/enabled`, is still read for one release, so annotated
-  namespaces keep working; move them to the new name before the next one.
-- **The UI says Pause and Resume.** The status panel item is PAUSE, the app view
-  is Pause, and the states read Paused, Pausing and Resuming. The flyout has no
-  title bar of its own, as Argo CD's panels have none, and names the namespace
-  at the top. Paused uses `fa-pause-circle`, Argo CD's own Suspended glyph.
-- **Messages are written for the people who pause and resume**, such as testers,
-  new developers and product owners, rather than in the downscaler's terms.
-  The Argo CD Actions menu reads Pause now, Resume now and Back to normal
-  schedule.
-- The repository name, the extension's registration id and its
-  `X-Argo-Extension: parking` header are unchanged.
-
-## v0.2.0
-
-The extension is rebuilt in TypeScript, parking gains choices and an
-indefinite option, and the actions now enforce the opt-in.
-
-### Breaking
-
+  from `examples/values-pause-actions.yaml`) in the same rollout.
 - **The actions enforce the opt-in.** Start, park and clear now fail with
   "parking is not enabled on this namespace" unless the Namespace has
   `environment-parking/enabled: "true"`. Before, only the extension greyed
@@ -69,6 +47,22 @@ indefinite option, and the actions now enforce the opt-in.
   shows Parking: first waiting for the downscaler, then the pods still
   terminating.
 
+### Changed
+
+- **The opt-in annotation is `namespace-pause/enabled`.** The old name,
+  `environment-parking/enabled`, is still read for one release, so annotated
+  namespaces keep working; move them to the new name before the next one.
+- **The UI says Pause and Resume.** The status panel item is PAUSE, the app view
+  is Pause, and the states read Paused, Pausing and Resuming. The flyout has no
+  title bar of its own, as Argo CD's panels have none, and names the namespace
+  at the top. Paused uses `fa-pause-circle`, Argo CD's own Suspended glyph.
+- **Messages are written for the people who pause and resume**, such as testers,
+  new developers and product owners, rather than in the downscaler's terms.
+  The Argo CD Actions menu reads Pause now, Resume now and Back to normal
+  schedule.
+- The repository name, the extension's registration id and its
+  `X-Argo-Extension: parking` header are unchanged.
+
 ### Fixed
 
 - **Park always parks.** It used to clear the force annotations instead, and
@@ -83,7 +77,7 @@ indefinite option, and the actions now enforce the opt-in.
 
 ### Upgrading from v0.1.x
 
-1. Apply the new `examples/values-parking-actions.yaml`, or render it from
+1. Apply the new `examples/values-pause-actions.yaml`, or render it from
    `actions/` with `make render`. It brings the opt-in guard and
    `duration=open`; on older actions, choosing Indefinitely fails.
 2. Point argocd-extension-installer at this release. Update anything that
