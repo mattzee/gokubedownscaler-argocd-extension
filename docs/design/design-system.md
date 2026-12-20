@@ -4,7 +4,9 @@ Everything here comes from Argo CD v3.5.9 and argo-ui `c089d1d`. The SCSS variab
 
 ## Themes
 
-Argo has a light theme and a dark theme. The extension reads Argo's theme class and never sets its own colours for the page.
+Argo has a light theme and a dark theme. Argo wraps the app in `.theme-light` or `.theme-dark` (Auto picks one of them), and the status panel and flyout render inside that wrapper, so the extension follows Argo's class.
+
+Standing rule: in dark mode, backgrounds, text and borders use only Argo's themed tokens below, and status colours use only the accessible shades in the next section. Every new screen gets checked against this rule in both themes before it's built.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
@@ -33,6 +35,37 @@ Argo's status colours fail WCAG AA in places: for example, its green is 2.4:1 on
 
 Status never relies on colour alone. Each state has its own glyph and a word.
 
+## Buttons
+
+Argo's buttons have no dark variant, and Argo's hover (gray-5 `#8FA4B1`) fails contrast, so we set our own states. They're the same in both themes.
+
+| State | Fill | Label | Notes |
+| --- | --- | --- | --- |
+| Default | `#5B6A75` | `#F8FBFB`, 5.4:1 | On the dark box (`#303237`) the fill is only 2.3:1. That's fine because the label is what identifies the button, and a lighter fill can't keep a white label above 4.5:1. |
+| Hover | `#4A5761` | `#F8FBFB`, 7.1:1 | Darker, not lighter, so the label stays readable |
+| Focus | Default fill | Same | 2px outline with a 2px offset, in teal: `#007F8D` in light (4.8:1 on white), `#00ABBD` in dark (4.6:1 on `#303237`) |
+| Disabled | Light `#DEE6EB`, dark `#495763` | Light `#8FA4B1`, dark `#8E9DA7` | Contrast rules don't apply to disabled controls. Also set `aria-disabled` and a not-allowed cursor |
+
+Duration pills use the same focus outline. A selected pill is filled with teal `#007F8D` in both themes, with a `#F8FBFB` label. The dark-theme teal `#00ABBD` is too light to carry a white label.
+
+## Colours in the Today bar and the services list
+
+| Part | Light | Dark |
+| --- | --- | --- |
+| Today bar track (paused time) | border `#DEE6EB` | border `#495763` |
+| On schedule segment | `#118366` | `#18BE94` |
+| On demand segment | `#097DA9` | `#0DADEA` |
+| Now marker | text-2 `#363C4A`, 2px wide, with a 1px background-2 halo on each side so it stands out on a green segment | text-2 `#FFFFFF`, same halo |
+| Hour labels and legend text | label `#667782` | label `#8E9DA7` |
+| Paused legend swatch | track colour with a 1px gray-4 outline | track colour with a 1px gray-5 outline |
+| Row: Stopping, Starting | running `#097DA9` | `#0DADEA` |
+| Row: Running | success `#118366` | `#18BE94` |
+| Row: Paused | suspended `#766F94` | `#9D98B2` |
+| Row: Waiting | failed `#DF2B38` | `#EB7880` |
+| Row: Unknown | label `#667782` | `#8E9DA7` |
+| Row name | text-2 | text-2 |
+| Row type in brackets, count | label, text-1 | label, text-1 |
+
 ## Glyphs
 
 Font Awesome 6 solid, the same set Argo uses.
@@ -42,7 +75,8 @@ Font Awesome 6 solid, the same set Argo uses.
 | Paused | `circle-pause` (Argo's Suspended health glyph) |
 | Running on schedule | `calendar-check` |
 | Running on demand | `clock` |
-| Pausing, Resuming | `circle-notch`, spinning. It spins slower if the user has asked for reduced motion |
+| Pausing, Resuming, and a service that is stopping or starting | `arrows-rotate`, spinning (not built yet: the code uses `circle-notch`). It spins slower if the user has asked for reduced motion |
+| A service that is running | `circle-check` |
 | Waiting for cluster space | `hourglass-half` |
 | Locked | `thumbtack` |
 | Needs attention | `triangle-exclamation` |

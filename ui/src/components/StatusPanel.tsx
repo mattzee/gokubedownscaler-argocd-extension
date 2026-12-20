@@ -2,6 +2,7 @@ import * as React from 'react';
 import {usePause} from '../state/usePause';
 import type {StatusPanelProps} from '../types/extensions';
 import {glyph, interactive, PanelLabel} from './parts';
+import {C} from './theme';
 import {view} from './view';
 
 // The header row is the same element in every state, so React keeps the label
@@ -24,7 +25,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 <HeaderRow>
                     <PanelLabel />
                 </HeaderRow>
-                <div className='application-status-panel__item-name' style={{color: '#E96D76', marginTop: 0}}>
+                <div className='application-status-panel__item-name' style={{color: C.failed, marginTop: 0}}>
                     {error}
                 </div>
             </div>
@@ -36,7 +37,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 <HeaderRow>
                     <PanelLabel />
                 </HeaderRow>
-                <div className='application-status-panel__item-value' style={{color: '#8FA4B1'}}>
+                <div className='application-status-panel__item-value' style={{color: C.label}}>
                     …
                 </div>
             </div>
@@ -44,7 +45,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
     }
     if (!status.enabled) return null; // pause not enabled: render nothing
 
-    const p = view(status);
+    const p = view(status, status.at);
     // Once there is a status, a failing poll dims the value and says it may be
     // stale, rather than showing the last-known state as current.
     const stale = !!error;
@@ -76,7 +77,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
             {/* The caption, like "Succeeded 40 minutes ago" under LAST SYNC.
                 Argo gives __item-name `margin: auto 0`; PAUSE has no rows below
                 it, so pin the caption under the value. */}
-            <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: '#E96D76'} : null)}>
+            <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: C.failed} : null)}>
                 {stale ? "Can't reach Argo CD, so this may be out of date." : p.sub}
             </div>
         </div>

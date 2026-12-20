@@ -3,39 +3,27 @@ import {doClear, doPause, doResume} from '../api/status';
 import {usePause} from '../state/usePause';
 import type {FlyoutProps} from '../types/extensions';
 import {DUR_CODE, DURATIONS, forOrUntil, INDEFINITELY, UNTIL_WAKE} from './durations';
+import {missedLine} from '../core/services';
+import {Box, DetailRow, ScheduleBox, sectionLabel, ServicesBox, TodayBar} from './blocks';
 import {FONT, glyph, interactive, NoticeBanner} from './parts';
+import {C} from './theme';
 import {view} from './view';
 
-const sectionTitle: React.CSSProperties = {fontSize: '12.5px', fontWeight: 600, color: '#6D7F8B', letterSpacing: '.03em', marginBottom: '13px'};
-
-function ScheduleRow({k, v, last}: {k: string; v: string; last?: boolean}) {
-    return (
-        <div
-            style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '13.5px',
-                color: '#495763',
-                lineHeight: '36px',
-                borderBottom: last ? 'none' : '1px solid #EDF1F3'
-            }}>
-            <span style={{color: '#8FA4B1'}}>{k}</span>
-            <span style={{fontWeight: 500}}>{v}</span>
-        </div>
-    );
-}
-
-// The 640px flyout: the full state and the on-demand controls.
+// The flyout: the state and the one action that makes sense now on the left,
+// the schedule and today's bar on the right. One column when the panel is narrow.
 export function Flyout({application}: FlyoutProps) {
     const {status, error, busy, notice, act} = usePause(application);
     const [chosen, setChosen] = React.useState('2h');
     // How pause should end; until chosen, the phase's default.
     const [pauseChoice, setPauseChoice] = React.useState<string | null>(null);
+    // The services list, opened from the summary line when nothing is changing.
+    const [showServices, setShowServices] = React.useState(false);
 
     if (!status) {
-        return <div style={{fontFamily: FONT, padding: '30px', color: '#8FA4B1'}}>{error || 'Loading…'}</div>;
+        return <div style={{fontFamily: FONT, padding: '30px', color: C.label}}>{error || 'Loading…'}</div>;
     }
-    const p = view(status);
+    const now = status.at || 0;
+    const p = view(status, now);
     const pause = pauseChoice && p.pauseOptions.includes(pauseChoice) ? pauseChoice : p.pauseDefault;
     const pauseLabel = (choice: string) =>
         (choice === UNTIL_WAKE
@@ -56,177 +44,104 @@ export function Flyout({application}: FlyoutProps) {
 
     // The until-resume choice reads as the time it ends; the others as they are.
     const pillText = (label: string) => (label === UNTIL_WAKE && p.untilLabel ? p.untilLabel : label);
-    const presetPill = (label: string, selected: string, select: (label: string) => void) => {
-        const active = label === selected;
-        return (
-            <div
-                key={label}
-                {...interactive(() => select(label), {role: 'radio', selected: active})}
-                style={{
-                    // Sized to the label, not stretched across the row, so a long
-                    // choice keeps its padding and the short ones stay compact.
-                    cursor: 'pointer',
-                    flex: '0 0 auto',
-                    minWidth: '48px',
-                    padding: '0 14px',
-                    boxSizing: 'border-box',
-                    whiteSpace: 'nowrap',
-                    textAlign: 'center',
-                    fontSize: '13px',
-                    fontWeight: 500,
-                    lineHeight: '32px',
-                    borderRadius: '16px',
-                    transition: 'all .15s',
-                    color: active ? '#fff' : '#00A2B3',
-                    background: active ? '#00A2B3' : 'transparent',
-                    boxShadow: active ? 'none' : 'inset 0 0 0 1px #1FBDD0'
-                }}>
-                {pillText(label)}
-            </div>
-        );
-    };
+    const pills = (options: string[], selected: string, select: (label: string) => void, label: string) => (
+        <div role='radiogroup' aria-label={label} style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>
+            {options.map(o => (
+                <div key={o} className='pz-pill' {...interactive(() => select(o), {role: 'radio', selected: o === selected})}>
+                    {pillText(o)}
+                </div>
+            ))}
+        </div>
+    );
+    const note = (text: string) => <div style={{fontSize: '13px', color: C['text-1'], marginTop: '14px', lineHeight: 1.5}}>{text}</div>;
+    const button = (text: string) => (
+        <div style={{marginTop: '20px'}}>
+            <span className='pz-btn' {...interactive(busy ? null : runPrimary)}>
+                {text}
+            </span>
+        </div>
+    );
+    const primaryText =
+        p.primary === 'resume' && (p.phase === 'paused' || p.phase === 'ondemand')
+            ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()
+            : p.primary === 'pause'
+              ? pauseLabel(pause)
+              : p.actionLabel;
+    const listing = p.listServices || showServices;
 
     return (
-        <div
-            style={{
-                fontFamily: FONT,
-                width: '640px',
-                maxWidth: '100%',
-                background: '#fff',
-                display: 'flex',
-                flexDirection: 'column',
-                height: '100%',
-                color: '#434C57'
-            }}>
-            {/* body */}
-            <div
-                style={{
-                    flex: 1,
-                    padding: '30px',
-                    overflowY: 'auto',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '26px'
-                }}>
-                <NoticeBanner notice={notice} />
-                {/* headline. No title bar: Argo CD's sliding panel has none, so the
-                    section label names the extension and the namespace. */}
-                <div>
-                    <div style={sectionTitle}>PAUSE · NAMESPACE {status.namespace}</div>
-                    <div style={{display: 'flex', alignItems: 'baseline', gap: '11px'}}>
-                        {glyph(p.icon, p.color, {fontSize: '22px'})}
-                        <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
-                    </div>
-                    <div style={{fontSize: '14px', color: '#495763', marginTop: '9px', lineHeight: 1.5}}>{p.detail}</div>
-                    {p.showPauseLink && (
-                        <div style={{marginTop: '11px'}}>
-                            <a
-                                // The secondary action is gated on busy too, like the footer.
-                                style={{
-                                    fontSize: '13.5px',
-                                    color: '#00A2B3',
-                                    cursor: busy ? 'default' : 'pointer',
-                                    opacity: busy ? 0.6 : 1
-                                }}
-                                {...interactive(busy ? null : () => act((a, s) => doPause(a, s, p.pauseDefault === UNTIL_WAKE ? 'wake' : DUR_CODE[chosen] || '1h'), 'pause'))}>
-                                {p.pauseDefault === UNTIL_WAKE ? 'Pause it now instead ›' : `Pause for ${chosen} instead ›`}
-                            </a>
+        <div className='pz-wrap' style={{fontFamily: FONT, color: C['text-1'], width: '100%'}}>
+            <div className='pz-cols'>
+                <div className='pz-col pz-col-main'>
+                    <NoticeBanner notice={notice} />
+                    {/* The state. No title bar: Argo CD's sliding panel has none, so
+                        the label names the extension and the namespace. */}
+                    <Box label='Pause'>
+                        <div style={sectionLabel}>PAUSE · NAMESPACE {status.namespace}</div>
+                        <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
+                            {glyph(p.icon, p.color, {fontSize: '24px'})}
+                            <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
                         </div>
+                        <div style={{fontSize: '14px', color: C['text-1'], marginTop: '12px', lineHeight: 1.5}}>{p.detail}</div>
+                        {!listing && p.servicesSummary && (
+                            <div style={{fontSize: '13px', color: C['text-1'], marginTop: '10px'}}>
+                                {p.servicesSummary} {missedLine(status.missedServices || 0)}{' '}
+                                <a className='pz-link' {...interactive(() => setShowServices(true))}>
+                                    Show services ›
+                                </a>
+                            </div>
+                        )}
+                        {p.showScheduleLink && (
+                            <div style={{marginTop: '14px', fontSize: '14px'}}>
+                                <a className='pz-link' {...interactive(busy ? null : () => act(doClear, 'clear'))}>
+                                    Put it back on its normal schedule ›
+                                </a>
+                            </div>
+                        )}
+                        {p.pausedRow && (
+                            <div style={{marginTop: '16px', borderTop: '1px solid ' + C.border}}>
+                                <DetailRow k='PAUSED' v={p.pausedRow} last />
+                            </div>
+                        )}
+                        {error && <div style={{fontSize: '13px', color: C.failed, marginTop: '10px'}}>{error}</div>}
+                    </Box>
+                    {listing && <ServicesBox rows={status.services || []} now={now} missed={status.missedServices} />}
+                    {p.showMisconfig && (
+                        <Box label='Two settings conflict' style={{borderTop: '4px solid ' + C.failed}}>
+                            <div style={sectionLabel}>TWO SETTINGS CONFLICT</div>
+                            <div style={{fontSize: '14px', color: C['text-1'], lineHeight: 1.55}}>
+                                Pause and keep-running are both set, so nothing will change until one is cleared. If you're not sure which to keep, clear both and it goes back to
+                                its normal schedule.
+                            </div>
+                            <div style={{fontFamily: 'ui-monospace,monospace', fontSize: '13px', color: C.failed, marginTop: '14px', lineHeight: 1.7}}>
+                                downscaler/force-uptime
+                                <br />
+                                downscaler/force-downtime
+                            </div>
+                            {button(p.actionLabel)}
+                        </Box>
                     )}
-                    {p.showScheduleLink && (
-                        <div style={{marginTop: '11px'}}>
-                            <a
-                                style={{
-                                    fontSize: '13.5px',
-                                    color: '#00A2B3',
-                                    cursor: busy ? 'default' : 'pointer',
-                                    opacity: busy ? 0.6 : 1
-                                }}
-                                {...interactive(busy ? null : () => act(doClear, 'clear'))}>
-                                Put it back on its normal schedule ›
-                            </a>
-                        </div>
+                    {p.primary === 'clear' && !p.showMisconfig && <Box label='Locked'>{button(p.actionLabel)}</Box>}
+                    {p.showResume && (
+                        <Box label={p.resumeTitle}>
+                            <div style={sectionLabel}>{p.resumeTitle}</div>
+                            {pills(DURATIONS, chosen, setChosen, p.resumeTitle)}
+                            {note(p.resumeNote)}
+                            {button(primaryText)}
+                        </Box>
                     )}
-                    {error && <div style={{fontSize: '13px', color: '#E96D76', marginTop: '9px'}}>{error}</div>}
+                    {p.pauseOptions.length > 0 && (
+                        <Box label='Pause for'>
+                            <div style={sectionLabel}>PAUSE FOR</div>
+                            {pills(p.pauseOptions, pause, setPauseChoice, 'Pause for')}
+                            {note(p.pauseNote)}
+                            {button(primaryText)}
+                        </Box>
+                    )}
                 </div>
-                {/* misconfigured */}
-                {p.showMisconfig && (
-                    <div
-                        style={{
-                            background: '#fdf1f2',
-                            border: '1px solid #f3c9cc',
-                            borderRadius: '4px',
-                            padding: '19px 21px'
-                        }}>
-                        <div style={{fontSize: '12.5px', fontWeight: 600, color: '#c04b4f', letterSpacing: '.03em', marginBottom: '9px'}}>TWO SETTINGS CONFLICT</div>
-                        <div style={{fontSize: '13.5px', color: '#495763', lineHeight: 1.55}}>
-                            It has been told to stay running and to stay paused at the same time, so it does neither, and its schedule is ignored. Clear both settings to put it
-                            back on its schedule. If you are not sure, ask your platform team. The two settings are:
-                        </div>
-                        <div
-                            style={{
-                                fontFamily: 'ui-monospace,monospace',
-                                fontSize: '12px',
-                                color: '#495763',
-                                background: '#fff',
-                                border: '1px solid #f3c9cc',
-                                borderRadius: '3px',
-                                padding: '11px 13px',
-                                marginTop: '13px',
-                                lineHeight: 1.7
-                            }}>
-                            downscaler/force-uptime
-                            <br />
-                            downscaler/force-downtime
-                        </div>
-                    </div>
-                )}
-                {/* resume / extend presets */}
-                {p.showResume && (
-                    <div>
-                        <div style={sectionTitle}>{p.resumeTitle}</div>
-                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(d => presetPill(d, chosen, setChosen))}</div>
-                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.resumeNote}</div>
-                    </div>
-                )}
-                {/* how pause should end */}
-                {p.pauseOptions.length > 0 && (
-                    <div>
-                        <div style={sectionTitle}>PAUSE FOR</div>
-                        <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{p.pauseOptions.map(o => presetPill(o, pause, setPauseChoice))}</div>
-                        <div style={{fontSize: '13px', color: '#8FA4B1', marginTop: '13px', lineHeight: 1.5}}>{p.pauseNote}</div>
-                    </div>
-                )}
-                {/* the action, right under its choices (a footer pinned to the bottom
-                    of Argo CD's panel can end up off-screen) */}
-                {p.actionLabel && (
-                    <div style={{display: 'flex', justifyContent: 'flex-end'}}>
-                        <div
-                            {...interactive(busy ? null : runPrimary)}
-                            style={{
-                                cursor: busy ? 'default' : 'pointer',
-                                opacity: busy ? 0.6 : 1,
-                                fontSize: '13px',
-                                fontWeight: 600,
-                                letterSpacing: '.03em',
-                                padding: '9px 19px',
-                                borderRadius: '18px',
-                                color: p.actionColor,
-                                background: p.actionBg
-                            }}>
-                            {p.primary === 'resume' && (p.phase === 'paused' || p.phase === 'ondemand')
-                                ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()
-                                : p.primary === 'pause'
-                                  ? pauseLabel(pause)
-                                  : p.actionLabel}
-                        </div>
-                    </div>
-                )}
-                {/* schedule */}
-                <div style={{borderTop: '1px solid #E7ECEF', paddingTop: '23px'}}>
-                    <div style={sectionTitle}>SCHEDULE</div>
-                    <ScheduleRow k='Running hours' v={status.uptime || 'None, it runs only when someone resumes it'} />
-                    <ScheduleRow k='Next transition' v={p.nextTransition || 'None'} last />
+                <div className='pz-col pz-col-side'>
+                    <ScheduleBox uptime={status.uptime} source={status.scheduleSource} timezone={status.timezone} nextChange={p.nextTransition} />
+                    <TodayBar uptime={status.uptime} timezone={status.timezone} forceUptime={status.forceUptime} forceDowntime={status.forceDowntime} now={now} />
                 </div>
             </div>
         </div>

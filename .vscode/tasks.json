@@ -1,0 +1,32 @@
+{
+    // Bring the end-to-end setup up or down: Terminal > Run Task (or Cmd/Ctrl+Shift+P,
+    // "Tasks: Run Task"). Everything else needs no task: run the tests from the
+    // Test Explorer, and each test level builds and prepares what it needs first.
+    "version": "2.0.0",
+    "inputs": [
+        {
+            "id": "downscalerDir",
+            "type": "promptString",
+            "description": "Your GoKubeDownscaler checkout, for the e2e setup to build the downscaler from",
+            "default": "${workspaceFolder}/../GoKubeDownscaler"
+        }
+    ],
+    "tasks": [
+        {
+            "label": "e2e: bring up the setup",
+            "detail": "make -C e2e-setup up: Argo CD, the extension, the demos and both downscalers on Docker Desktop. Once; later runs reuse it",
+            "type": "shell",
+            "command": "make -C e2e-setup up DOWNSCALER_DIR=${input:downscalerDir}",
+            "options": {"cwd": "${workspaceFolder}"},
+            "problemMatcher": []
+        },
+        {
+            "label": "e2e: tear down the setup",
+            "detail": "make -C e2e-setup down: removes what the e2e setup installed",
+            "type": "shell",
+            "command": "make -C e2e-setup down",
+            "options": {"cwd": "${workspaceFolder}"},
+            "problemMatcher": []
+        }
+    ]
+}

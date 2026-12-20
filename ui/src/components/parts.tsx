@@ -1,10 +1,11 @@
 import * as React from 'react';
 import type {Notice} from '../state/usePause';
+import {C} from './theme';
 
 // Argo's system font stack, for the flyout and app view. No webfont is
 // fetched: in an air-gapped cluster that request fails and trips
 // argocd-server's CSP. The status-panel item inherits Argo's font instead.
-export const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+export const FONT = "Heebo,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 type InteractiveProps = Pick<React.HTMLAttributes<HTMLElement>, 'onClick' | 'role' | 'tabIndex' | 'onKeyDown' | 'aria-checked' | 'aria-pressed' | 'aria-disabled'>;
 
@@ -32,26 +33,8 @@ export function interactive(onClick: ((ev: React.SyntheticEvent) => void) | null
     return props;
 }
 
-// Inject the spin keyframes once, so the Pausing and Resuming glyphs turn.
-//
-// .pause-spin is ours, not Font Awesome's fa-spin: FA 6 switches fa-spin off
-// under prefers-reduced-motion, which froze the glyph for anyone with that
-// setting, and a frozen spinner reads as stuck. We keep it turning and only
-// slow it down when the OS asks for less motion.
-export function ensureSpinKeyframes(): void {
-    try {
-        if (document.getElementById('pause-spin-kf')) return;
-        const st = document.createElement('style');
-        st.id = 'pause-spin-kf';
-        st.textContent =
-            '@keyframes pauseSpin{to{transform:rotate(360deg)}}' +
-            '.pause-spin{display:inline-block;animation:pauseSpin 1s linear infinite}' +
-            '@media (prefers-reduced-motion:reduce){.pause-spin{animation-duration:2s}}';
-        document.head.appendChild(st);
-    } catch {
-        // No document to style: the glyph simply doesn't turn.
-    }
-}
+// The theme and spinner styles. Kept under its old name for index.tsx.
+export {ensureStyles as ensureSpinKeyframes} from './theme';
 
 // Phase glyphs are Argo's own Font Awesome (6, where the bare `fa` prefix
 // renders the solid style), so they carry the same weight and baseline as the
@@ -60,24 +43,22 @@ export function glyph(cls: string, color: string, extraStyle?: React.CSSProperti
     return <i className={'fa ' + cls} aria-hidden='true' style={Object.assign({color: color}, extraStyle || null)} />;
 }
 
-const NOTICE_COLORS: Record<string, {bg: string; fg: string; bd: string}> = {
-    busy: {bg: '#EDF3F6', fg: '#495763', bd: '#D6E1E7'},
-    ok: {bg: '#E9F7F1', fg: '#1B7A55', bd: '#B7E5D2'},
-    warn: {bg: '#FDF6E3', fg: '#8A6D1F', bd: '#F0DFA8'},
-    err: {bg: '#FDF1F2', fg: '#C04B4F', bd: '#F3C9CC'}
-};
+const NOTICE_COLORS: Record<string, string> = {busy: C.label, ok: C.success, warn: C.running, err: C.failed};
 
 // The feedback banner after an action, shared by the flyout and the app view.
-// "Written, not yet scaled" on success, an explanation on a no-op.
+// "Written, not yet scaled" on success, an explanation on a no-op. Argo's box
+// colours with a status-coloured edge, so it fits both themes.
 export function NoticeBanner({notice}: {notice: Notice | null}) {
     if (!notice) return null;
-    const c = NOTICE_COLORS[notice.kind] || NOTICE_COLORS.busy;
+    const edge = NOTICE_COLORS[notice.kind] || NOTICE_COLORS.busy;
     return (
         <div
+            role='status'
             style={{
-                background: c.bg,
-                color: c.fg,
-                border: '1px solid ' + c.bd,
+                background: C['bg-2'],
+                color: C['text-1'],
+                border: '1px solid ' + C.border,
+                borderLeft: '3px solid ' + edge,
                 borderRadius: '4px',
                 padding: '12px 14px',
                 fontSize: '13px',

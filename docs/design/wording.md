@@ -8,7 +8,7 @@ Every string the user sees. "Before" is the old wording from when the extension 
 - No em-dashes. Short sentences that end with a full stop.
 - Times always carry their zone: "Starts again Fri, 08:00 NZDT."
 - Counts in services: "Stopping 2 services.", "1 of 3 services ready."
-- When someone needs an admin, say "ask your platform team".
+- Say what to check or change. Don't send people to someone else.
 - Say namespace, never environment. Name it once per surface.
 
 ## Strings
@@ -33,13 +33,21 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Flyout, paused | START IT NOW FOR · START FOR 2H | RESUME IT NOW FOR (1h · 2h · 4h · End of day) · RESUME FOR 2H |
 | Flyout, on demand | EXTEND TO · EXTEND TO 2H | KEEP RUNNING FOR · KEEP RUNNING FOR 2H |
 | Flyout link | Park it now instead › | Put it back on its normal schedule › (not built yet: the code says "Pause it now instead ›") |
-| Conflict box | BOTH FORCE KEYS ARE SET · CLEAR BOTH WINDOWS | TWO SETTINGS CONFLICT · CLEAR BOTH SETTINGS |
+| Conflict box | BOTH FORCE KEYS ARE SET · CLEAR BOTH WINDOWS | TWO SETTINGS CONFLICT · CLEAR BOTH SETTINGS. Text: Pause and keep-running are both set, so nothing will change until one is cleared. If you're not sure which to keep, clear both and it goes back to its normal schedule. |
 | Locked button | CLEAR FORCE VALUE | CLEAR THE SETTING |
 | Schedule row | Uptime · on demand only · — | Running hours · None |
+| Flyout services list | (none) | SERVICES · rows: Stopping, Starting, Running, Paused, Waiting · count "2 of 2" · "28 more services, all running. Show all ›" · "Updates every 5 seconds." (not built yet) |
+| Flyout summary, steady | (none) | All 5 services are running. Show services › · All 5 services are paused. Show services › (not built yet) |
+| TODAY bar, other zone | (none) | Times in your zone, EST. The schedule is set in Pacific/Auckland. |
+| DEFINED IN, schedule in Git | (none) | Git (read only here) |
+| DEFINED IN, schedule set on the cluster | (none) | The cluster, not Git |
+| DEFINED IN, Argo CD can't show the Git copy | (none) | (row left out) |
+| Flyout, waiting service | (none) | Waiting 6 minutes for the cluster to start it. Its events in Argo CD say why. |
 | App view headline | Parked by schedule | Paused by schedule |
 | App view button, running | EXTEND | KEEP IT RUNNING FOR 2H |
 | App view list | WORKLOADS IN `<NS>` | SERVICES IN `<NAMESPACE>` |
-| Not turned on | Environment parking is not enabled for … | Pause is not turned on for namespace `<ns>`. Ask your platform team to turn it on. |
+| State | Unknown | Unknown · This panel can't read its current state. Flyout: This panel can't tell whether the namespace is running or paused. Check the namespace in Argo CD. |
+| Not turned on | Environment parking is not enabled for … | Pause is not turned on for namespace `<ns>`. To turn it on, add namespace-pause/enabled: "true" to the namespace in Git. |
 | Argo CD Actions menu | Park now · Start (on demand) · Clear on-demand window | Pause now · Resume now · Back to normal schedule |
 
 ## Who paused it (not built yet)
@@ -47,10 +55,10 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Where | Before | Now |
 | --- | --- | --- |
 | Status value, schedule | Paused by schedule | Caption: Starts again Mon 07:00 NZDT. |
-| Status caption, person | Paused | By `<user>` 25 min ago. Starts again Mon 07:00 NZDT. |
-| Locked caption | Paused until someone resumes it. | Paused by `<user>` until someone resumes it. |
+| Status caption, person | Paused | By `<user>` 25 min ago. Starts again Mon 07:00 NZDT. Without a name: Starts again Mon 07:00 NZDT. |
+| Locked caption | Paused until someone resumes it. | Paused by `<user>` until someone resumes it. Without a name: Paused until someone resumes it. |
 | Flyout, paused (first hour) | (none) | PAUSED: By `<user>`, 25 minutes ago |
-| Flyout, paused (after an hour) | (none) | PAUSED: Fri 19:35 NZDT. Argo CD shows who for about an hour. After that, ask your platform team. |
+| Flyout, paused (after an hour) | (none) | PAUSED: Fri 19:35 NZDT (no name, and no line about who) |
 | App view schedule | (none) | LAST CHANGE: Paused by schedule, Fri 19:00 NZDT |
 
 ## Names behind the UI
@@ -62,5 +70,5 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Colours | Argo exact (fail AA in places) | Accessible shades of the same hues (see design-system.md) | Agreed, not built yet |
 | Repo, registration id and extension name | Repo argocd-extension-parking, registration id environment-parking, extension name parking (installer and X-Argo-Extension header) | Unchanged for now. Planned: one breaking release that changes the registration id and renames the repo (for example argocd-extension-pause) | Later |
 | Downscaler annotations | downscaler/force-uptime, force-downtime, uptime | unchanged (upstream API) | Keep |
-| Who paused it | none | Argo CD's own ResourceActionRan event (name + time, kept about 1h; also in its audit log). When: start of the force-downtime window, already written. Nothing new stored. Longer-term audit: later | Agreed, not built yet |
+| Who paused it | none | Argo CD's own ResourceActionRan event (name + time, kept about 1h; also in its audit log). When: start of the force-downtime window, already written. Nothing new stored. Longer-term audit: a separate PR | Agreed, not built yet |
 | GoKubeDownscaler | (n/a) | No change. GoKubeDownscaler knows nothing about this extension, so it never mentions pause or parking. It stays on its own uptime and downtime terms | Keep |

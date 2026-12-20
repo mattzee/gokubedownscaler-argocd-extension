@@ -82,3 +82,18 @@ describe('deriveStatus', () => {
         expect(s.warnings[0]).toMatch(/The schedule can't be read/);
     });
 });
+
+describe('paused by schedule', () => {
+    test('with no running hours, a pause at rest is not by schedule', () => {
+        const st = status({annotations: {[ANN.enabled]: 'true'}, now: JUL_NOW});
+        expect(st.state).toBe('paused');
+        expect(st.bySchedule).toBe(false);
+    });
+
+    test('with running hours, outside them it is by schedule', () => {
+        // Wed 22:00 NZST, after the 20:00 pause.
+        const st = status({annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'Mon-Fri 08:00-20:00 Pacific/Auckland'}, now: JUL_NOW});
+        expect(st.state).toBe('paused');
+        expect(st.bySchedule).toBe(true);
+    });
+});

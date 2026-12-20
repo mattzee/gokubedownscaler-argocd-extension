@@ -22,6 +22,16 @@ BUNDLE  := ui/dist/resources/extension-parking.js/extensions-parking.js
 ENTRY   := resources/extension-parking.js/extensions-parking.js
 MAX_BUNDLE_BYTES := 61440
 
+# The argocd CLI the Lua action tests run through. Its version must match the
+# Lua sandbox of the Argo CD the actions run in. Fetched into .build/bin the
+# first time it is needed, so a fresh clone needs nothing installed; CI uses the
+# same version.
+ARGOCD_CLI_VERSION ?= v3.5.2
+BIN        := $(CURDIR)/.build/bin
+ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
+CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
+CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+
 .PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check
 
 test: test-unit test-integration
@@ -35,8 +45,15 @@ test-integration: test-actions
 test-e2e:
 	$(MAKE) -C e2e-setup test
 
-test-actions:
-	bash actions/test/run.sh
+test-actions: $(ARGOCD_CLI)
+	@ln -sf $(notdir $(ARGOCD_CLI)) $(BIN)/argocd
+	PATH="$(BIN):$$PATH" bash actions/test/run.sh
+
+$(ARGOCD_CLI):
+	@mkdir -p $(BIN)
+	@echo "fetching argocd $(ARGOCD_CLI_VERSION) ($(CLI_OS)-$(CLI_ARCH)) into .build/bin"
+	@curl -sSfL -o $@.tmp "https://github.com/argoproj/argo-cd/releases/download/$(ARGOCD_CLI_VERSION)/argocd-$(CLI_OS)-$(CLI_ARCH)"
+	@chmod +x $@.tmp && mv $@.tmp $@
 
 render:
 	bash actions/render.sh

@@ -15,7 +15,7 @@
     "test:unit:watch": "vitest",
     "test:integration:setup": "npm ci --prefix test/integration/host/react16 && npm ci --prefix test/integration/host/react19",
     "test:integration:build": "npm run build && webpack --config test/integration/host/webpack.config.js",
-    "test:integration": "npm run test:integration:build && playwright test -c test/integration/playwright.config.ts",
+    "test:integration": "playwright test -c test/integration/playwright.config.ts",
     "test:e2e": "playwright test -c test/e2e/playwright.config.ts"
   },
   "devDependencies": {

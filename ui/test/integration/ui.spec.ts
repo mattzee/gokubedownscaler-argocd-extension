@@ -5,8 +5,9 @@
 
 import {expect, test, type Page} from '@playwright/test';
 import type {StatusInput} from '../../src/core/status';
-import {application, fixtures} from '../fixtures';
-import {fakeArgo, type FakeOptions} from './fake-argo';
+import type {KubeObject} from '../../src/types/argo';
+import {ANN, application, deploy, fixtures, HOUR, iso, JUL_NOW, MIN, NS, pausedDeploy, pod, span, sts} from '../fixtures';
+import {fakeArgo, type FakeCluster, type FakeOptions} from './fake-argo';
 
 type Kind = 'statusPanel' | 'flyout' | 'appView';
 
@@ -29,7 +30,7 @@ async function open(page: Page, kind: Kind) {
 }
 
 // Serve `cluster`, mount `kind`, return the fake's state (calls, cluster).
-async function mount(page: Page, kind: Kind, cluster: StatusInput, opts?: FakeOptions) {
+async function mount(page: Page, kind: Kind, cluster: FakeCluster, opts?: FakeOptions) {
     const fake = await fakeArgo(page, cluster, opts);
     await open(page, kind);
     return fake;
@@ -106,18 +107,18 @@ test('End of day buttons say UNTIL, not FOR, in the flyout and the AppView', asy
     await expect(page.getByRole('button', {name: 'RESUME UNTIL END OF DAY'})).toBeVisible();
     await mount(page, 'appView', fixtures.ondemand);
     await page.getByRole('radio', {name: 'End of day'}).click();
-    await expect(page.getByRole('button', {name: 'KEEP IT RUNNING UNTIL END OF DAY'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'KEEP RUNNING UNTIL END OF DAY'})).toBeVisible();
 });
 
 test('on an on-demand namespace, AppView offers to extend the window', async ({page}) => {
     await mount(page, 'appView', fixtures.ondemand);
     await expect(page.locator('#root')).toContainText('Running on demand');
-    await expect(page.getByRole('button', {name: 'KEEP IT RUNNING FOR 2H'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'KEEP RUNNING FOR 2H'})).toBeVisible();
 });
 
 test('AppView offers RESUME only when the phase allows it (paused)', async ({page}) => {
     await mount(page, 'appView', fixtures.paused);
-    await expect(page.getByRole('button', {name: 'RESUME IT NOW FOR 2H'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'RESUME FOR 2H'})).toBeVisible();
 });
 
 test('AppView hides RESUME on a misconfigured namespace', async ({page}) => {
@@ -132,7 +133,7 @@ test('two clicks in one task while a resume is in flight fire exactly one resume
     // Both clicks are dispatched before React re-renders, so the second one
     // still finds the control live and only the in-flight guard can stop it.
     const fake = await mount(page, 'appView', fixtures.paused, {actionDelayMs: 500});
-    await page.getByRole('button', {name: /RESUME IT NOW FOR/}).evaluate(el => {
+    await page.getByRole('button', {name: /RESUME FOR 2H/}).evaluate(el => {
         (el as HTMLElement).click();
         (el as HTMLElement).click();
     });
@@ -142,7 +143,7 @@ test('two clicks in one task while a resume is in flight fire exactly one resume
 
 test('AppView renders the action feedback banner after RESUME', async ({page}) => {
     await mount(page, 'appView', fixtures.paused);
-    await page.getByRole('button', {name: /RESUME IT NOW FOR/}).click();
+    await page.getByRole('button', {name: /RESUME FOR 2H/}).click();
     await expect(page.locator('#root')).toContainText('Resume saved. Its services start within a minute or two.');
 });
 
@@ -172,18 +173,15 @@ test('actions: PAUSE NOW on schedule holds it down until the schedule next resum
     await expect(page.locator('#root')).toContainText(/Pause saved/i);
 });
 
-test("actions: 'Pause it now instead' on demand pauses until the schedule next resumes it", async ({page}) => {
-    const fake = await mount(page, 'flyout', fixtures.ondemand); // Wed 22:00 NZST, schedule down
-    await page.getByRole('button', {name: /Pause it now instead/i}).click();
-    await expect.poll(() => fake.calls.actions.length).toBe(1);
-    // Next wake: Thu 08:00 NZST = Wed 20:00 UTC.
-    expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {until: String(Date.parse('2026-07-15T20:00:00Z') / 1000)}});
-    await expect(page.locator('#root')).toContainText(/Pause saved/i);
+test('actions: on demand, the link goes back to the normal schedule, replacing "Pause it now instead"', async ({page}) => {
+    await mount(page, 'flyout', fixtures.ondemand);
+    await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toBeVisible();
+    await expect(page.getByRole('button', {name: /Pause it now instead/i})).toHaveCount(0);
 });
 
 test('actions: with no scheduled resume, pause offers the durations and pauses for the one chosen', async ({page}) => {
     const fake = await mount(page, 'flyout', fixtures.alwaysUp);
-    await expect(page.getByText('Its schedule never pauses it, so pick how long to pause it for. Indefinitely keeps it paused until someone resumes it.')).toBeVisible();
+    await expect(page.getByText('Pausing stops every service in this namespace.')).toBeVisible();
     await expect(page.getByRole('radio', {name: /^Until /})).toHaveCount(0);
     await page.getByRole('button', {name: 'PAUSE FOR 2H'}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
@@ -229,7 +227,7 @@ test('actions: pause indefinitely writes an open-ended pause', async ({page}) =>
 
 test('actions: paused open-ended, it can be resumed or sent back to the schedule', async ({page}) => {
     await mount(page, 'flyout', fixtures.pausedOpen);
-    await expect(page.locator('#root')).toContainText('It stays paused until someone resumes it or puts it back on its schedule.');
+    await expect(page.locator('#root')).toContainText('All services are stopped until someone resumes it.');
     await expect(page.getByRole('button', {name: /RESUME FOR 2H/i})).toBeVisible();
     await expect(page.getByRole('button', {name: /back on its normal schedule/i})).toBeVisible();
     await expect(page.locator('#root')).not.toContainText('Locked');
@@ -355,12 +353,44 @@ for (const [name, fixture, button] of [
 }
 
 // ---- the flyout's schedule section --------------------------------------------------
-test('the flyout schedule shows the uptime and next transition, and no source row', async ({page}) => {
+test('the flyout schedule shows running hours, zone, next change and where it is defined', async ({page}) => {
     await mount(page, 'flyout', fixtures.paused);
-    await expect(page.locator('#root')).toContainText('Mon-Fri 08:00-20:00 Pacific/Auckland');
-    await expect(page.locator('#root')).toContainText('Next transition');
-    await expect(page.locator('#root')).not.toContainText('Source');
-    await expect(page.locator('#root')).not.toContainText('defined in Git');
+    const schedule = page.getByRole('region', {name: 'Schedule'});
+    await expect(schedule).toContainText('Mon-Fri 08:00-20:00 Pacific/Auckland');
+    await expect(schedule).toContainText('TIMEZONE');
+    await expect(schedule).toContainText(/NEXT CHANGE\s*Thu, 08:00 NZST, starts again/);
+    await expect(schedule).toContainText('Git (read only here)');
+});
+
+test('running hours set on the cluster, not in Git, say so', async ({page}) => {
+    await mount(page, 'flyout', {...fixtures.paused, gitUptime: 'Mon-Fri 09:00-17:00 Pacific/Auckland'});
+    const schedule = page.getByRole('region', {name: 'Schedule'});
+    await expect(schedule).toContainText(/DEFINED IN\s*The cluster, not Git/);
+    await expect(schedule).not.toContainText('Git (read only here)');
+});
+
+test('running hours that Git does not have at all are on the cluster too', async ({page}) => {
+    await mount(page, 'flyout', {...fixtures.paused, gitUptime: ''});
+    await expect(page.getByRole('region', {name: 'Schedule'})).toContainText(/DEFINED IN\s*The cluster, not Git/);
+});
+
+test('when Argo CD will not show the Git manifest, the DEFINED IN row is left out', async ({page}) => {
+    await mount(page, 'flyout', {...fixtures.paused, gitUnreadable: true});
+    const schedule = page.getByRole('region', {name: 'Schedule'});
+    await expect(schedule).toContainText('RUNNING HOURS');
+    await expect(schedule).not.toContainText('DEFINED IN');
+});
+
+test('an answer that is not JSON leaves the DEFINED IN row out, not "The cluster"', async ({page}) => {
+    await mount(page, 'flyout', {...fixtures.paused, gitNotJson: true});
+    const schedule = page.getByRole('region', {name: 'Schedule'});
+    await expect(schedule).toContainText('RUNNING HOURS');
+    await expect(schedule).not.toContainText('DEFINED IN');
+});
+
+test('the app view schedule shows where it is defined too', async ({page}) => {
+    await mount(page, 'appView', {...fixtures.paused, gitUptime: ''});
+    await expect(page.getByRole('region', {name: 'Schedule'})).toContainText(/DEFINED IN\s*The cluster, not Git/);
 });
 
 // ---- a success banner clears once the state moves on ----------------------------------
@@ -414,15 +444,15 @@ test('told to be up with workloads not ready shows Resuming, not Running', async
     await expect(item).toContainText('Resuming');
     await expect(item).toContainText('1 of 3 services ready.');
     await expect(item).not.toContainText('Running');
-    await expect(item.locator('i.fa-circle-notch')).toHaveCount(1);
+    await expect(item.locator('i.fa-arrows-rotate')).toHaveCount(1);
 });
 
 test('pods waiting for a node show Resuming with the hourglass, told apart from an ordinary resume', async ({page}) => {
     const item = await panelItem(page, fixtures.resumingCapacity);
     await expect(item).toContainText('Resuming');
-    await expect(item).toContainText('Waiting for the cluster to make room for some services.');
+    await expect(item).toContainText('Waiting for the cluster to start a service.');
     await expect(item.locator('i.fa-hourglass-half')).toHaveCount(1);
-    await expect(item.locator('i.fa-circle-notch')).toHaveCount(0);
+    await expect(item.locator('i.fa-arrows-rotate')).toHaveCount(0);
 });
 
 test('once every workload is ready the panel says Running on demand', async ({page}) => {
@@ -445,7 +475,7 @@ test('pausing: right after PAUSE NOW, before the downscaler scans, it shows Paus
     await page.getByRole('button', {name: 'PAUSE UNTIL FRI, 08:00 NZDT'}).click();
     await expect(page.locator('#root')).toContainText(/Pause saved/i);
     await expect(page.locator('#root')).toContainText('Pausing');
-    await expect(page.locator('#root')).toContainText('The pause is saved. Its services stop within a minute or two');
+    await expect(page.locator('#root')).toContainText('Stopping 1 service. Started a few seconds ago.');
     await expect(page.locator('#root')).not.toContainText('still shutting down');
 });
 
@@ -466,7 +496,7 @@ for (const [name, fixture] of [
     test(`spinner: the ${name} glyph is animated even with Reduce Motion on`, async ({page}) => {
         await page.emulateMedia({reducedMotion: 'reduce'});
         const item = await panelItem(page, fixture);
-        const glyph = item.locator('i.fa-circle-notch');
+        const glyph = item.locator('i.fa-arrows-rotate');
         await expect(glyph).toHaveCount(1);
         await expect(glyph).toHaveClass(/pause-spin/);
         await expect(glyph).not.toHaveClass(/fa-spin/);
@@ -483,6 +513,251 @@ for (const [name, fixture] of [
 test('spinner: at full motion the glyph turns once a second', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'});
     const item = await panelItem(page, fixtures.pausing);
-    const duration = await item.locator('i.fa-circle-notch').evaluate(el => getComputedStyle(el).animationDuration);
+    const duration = await item.locator('i.fa-arrows-rotate').evaluate(el => getComputedStyle(el).animationDuration);
     expect(duration).toBe('1s');
+});
+
+// ---- the design: services list, who paused it, two columns, TODAY bar, themes ----------
+const pausedAnn = fixtures.paused.annotations as Record<string, string>;
+
+// A StatefulSet run by an operator resource, and that resource.
+const ownedBy = (w: KubeObject, apiVersion: string, kind: string, name: string): KubeObject => ({
+    ...w,
+    metadata: {...w.metadata!, ownerReferences: [{apiVersion, kind, name, controller: true}]}
+});
+const operator = (apiVersion: string, kind: string, name: string, ann?: Record<string, string>): KubeObject => ({
+    apiVersion,
+    kind,
+    metadata: {name, namespace: NS, annotations: ann || {}}
+});
+const pgCluster = (name: string, instances: number, ready: number, hibernated: boolean): KubeObject => ({
+    apiVersion: 'postgresql.cnpg.io/v1',
+    kind: 'Cluster',
+    metadata: {name, namespace: NS, annotations: hibernated ? {'cnpg.io/hibernation': 'on'} : {}},
+    spec: {instances},
+    status: {readyInstances: ready}
+});
+const REDIS = 'redis.redis.opstreelabs.in/v1beta2',
+    ES = 'elasticsearch.k8s.elastic.co/v1';
+
+// Pausing: two services still stopping, three already paused, one of them run by an operator.
+const pausingMix: FakeCluster = {
+    now: JUL_NOW,
+    annotations: {...pausedAnn, [ANN.fd]: span(JUL_NOW - 40_000, JUL_NOW + HOUR)},
+    workloads: [
+        deploy('web', 0, 1, {[ANN.orig]: '2'}),
+        deploy('worker', 0, 1, {[ANN.orig]: '1'}),
+        pausedDeploy('api', 2),
+        ownedBy(sts('cache-redis', 0, 0), REDIS, 'RedisReplication', 'cache'),
+        pgCluster('orders-db', 1, 0, true)
+    ],
+    owners: [operator(REDIS, 'RedisReplication', 'cache', {[ANN.orig]: '3'})],
+    pods: [pod('web-1', 'Running'), pod('worker-1', 'Running')]
+};
+
+// Resuming: an Elasticsearch waiting for a node, one service starting, eight running.
+const running = Array.from({length: 8}, (_, i) => deploy(`svc-${i + 1}`, 2, 2));
+const resumingStuck: FakeCluster = {
+    now: JUL_NOW,
+    annotations: {...pausedAnn, [ANN.fu]: span(JUL_NOW - 9 * MIN, JUL_NOW + 2 * HOUR)},
+    workloads: [ownedBy(sts('search-es-default', 3, 0), ES, 'Elasticsearch', 'search'), deploy('reports', 1, 0), ...running],
+    owners: [operator(ES, 'Elasticsearch', 'search')],
+    pods: [
+        {
+            ...pod('search-es-default-0', 'Pending', ''),
+            parentRefs: [{group: 'apps', kind: 'StatefulSet', namespace: NS, name: 'search-es-default'}],
+            createdAt: iso(JUL_NOW - 6 * MIN)
+        },
+        pod('reports-1', 'ContainerCreating')
+    ]
+};
+
+const servicesBox = (page: Page) => page.getByRole('region', {name: 'Services'});
+
+test('when Argo CD stops showing the services, the flyout keeps its last answer and says why', async ({page}) => {
+    const fake = await mount(page, 'flyout', pausingMix);
+    const root = page.locator('#root');
+    await expect(root).toContainText('Stopping 2 services.');
+    fake.failTree = true;
+    await expect(root).toContainText("Couldn't read the services in namespace team-a-dev from Argo CD", {timeout: 8000});
+    // Not an empty namespace: the last answer stays.
+    await expect(root).toContainText('Stopping 2 services.');
+    await expect(servicesBox(page).locator('li')).toHaveCount(5);
+});
+
+test("a service Argo CD won't show is counted as left out, not dropped quietly", async ({page}) => {
+    await fakeArgo(page, pausingMix).then(f => f.failWorkloads.push('Deployment/api'));
+    await open(page, 'flyout');
+    await expect(servicesBox(page)).toContainText("Argo CD couldn't show one service, so it's left out here.");
+});
+
+test('pausing: the flyout lists each service, stopping ones first, with counts', async ({page}) => {
+    await mount(page, 'flyout', pausingMix);
+    const root = page.locator('#root');
+    await expect(root).toContainText('Pausing');
+    await expect(root).toContainText('Stopping 2 services. Started 40 seconds ago.');
+    const rows = servicesBox(page).locator('li');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.nth(0)).toContainText(/Stopping\s*web \(Deployment\)\s*1 of 2/);
+    await expect(rows.nth(1)).toContainText(/Stopping\s*worker \(Deployment\)\s*1 of 1/);
+    await expect(rows.nth(2)).toContainText(/Paused\s*api \(Deployment\)\s*0 of 2/);
+    await expect(servicesBox(page)).toContainText('Updates every 5 seconds.');
+    await expect(rows.nth(0).locator('i.fa-arrows-rotate.pause-spin')).toHaveCount(1);
+});
+
+test("pausing: an operator's service is one row, with the count read from the operator's own resource", async ({page}) => {
+    await mount(page, 'flyout', pausingMix);
+    await expect(servicesBox(page).locator('li', {hasText: 'cache (Redis)'})).toContainText('0 of 3');
+    await expect(servicesBox(page)).not.toContainText('cache-redis');
+});
+
+test('pausing: a paused PostgreSQL shows Paused with no count, never Hibernated', async ({page}) => {
+    await mount(page, 'flyout', pausingMix);
+    const row = servicesBox(page).locator('li', {hasText: 'orders-db (PostgreSQL)'});
+    await expect(row).toContainText('Paused');
+    await expect(row).not.toContainText(/\d of \d/);
+    await expect(servicesBox(page)).not.toContainText(/hibernat/i);
+});
+
+test('resuming, one service stuck: it sorts first and says how long it has waited', async ({page}) => {
+    await mount(page, 'flyout', resumingStuck);
+    const root = page.locator('#root');
+    await expect(root).toContainText('8 of 10 services ready. Started 9 minutes ago. One service is waiting for the cluster to start it.');
+    const first = servicesBox(page).locator('li').first();
+    await expect(first).toContainText(/Waiting\s*search \(Elasticsearch\)/);
+    await expect(first).toContainText('Waiting 6 minutes for the cluster to start it.');
+    await expect(first).toContainText('0 of 3');
+    await expect(first.locator('i.fa-hourglass-half')).toHaveCount(1);
+    await expect(servicesBox(page).locator('li').nth(1)).toContainText(/Starting\s*reports \(Deployment\)\s*0 of 1/);
+});
+
+test('more than six services: the list stops at six, says what the rest are doing, and Show all opens them', async ({page}) => {
+    await mount(page, 'flyout', resumingStuck);
+    const rows = servicesBox(page).locator('li');
+    await expect(rows).toHaveCount(6);
+    await expect(servicesBox(page)).toContainText('4 more services, all running.');
+    await servicesBox(page)
+        .getByRole('button', {name: /Show all/})
+        .click();
+    await expect(rows).toHaveCount(10);
+    await expect(servicesBox(page)).not.toContainText('more services');
+});
+
+test('the services list is announced politely as it changes', async ({page}) => {
+    await mount(page, 'flyout', resumingStuck);
+    await expect(servicesBox(page).locator('ul')).toHaveAttribute('aria-live', 'polite');
+});
+
+test('steady: the services fold into one line, and Show services opens the list', async ({page}) => {
+    await mount(page, 'flyout', fixtures.scheduled);
+    await expect(page.locator('#root')).toContainText('Its one service is running.');
+    await expect(servicesBox(page)).toHaveCount(0);
+    await page.getByRole('button', {name: /Show services/}).click();
+    await expect(servicesBox(page).locator('li')).toHaveCount(1);
+    await expect(servicesBox(page).locator('li')).toContainText(/Running\s*web \(Deployment\)\s*2 of 2/);
+});
+
+// Paused by a person 25 minutes ago.
+const byPerson = (events: FakeCluster['events']): FakeCluster => ({
+    ...fixtures.paused,
+    annotations: {...pausedAnn, [ANN.fd]: span(JUL_NOW - 25 * MIN, JUL_NOW + HOUR)},
+    events
+});
+
+test('who paused it: while Argo CD still has the event, the flyout and status panel name them', async ({page}) => {
+    const cluster = byPerson([{reason: 'ResourceActionRan', message: `sam.lee ran action pause on resource /Namespace/${NS}`, lastTimestamp: iso(JUL_NOW - 25 * MIN + 1000)}]);
+    await mount(page, 'flyout', cluster);
+    await expect(page.locator('#root')).toContainText(/PAUSED\s*By sam\.lee, 25 minutes ago/);
+    await mount(page, 'statusPanel', cluster);
+    await expect(page.locator('#root')).toContainText('By sam.lee 25 min ago.');
+});
+
+test('who paused it: once the event is gone, only the time shows, with no name and no platform team line', async ({page}) => {
+    await mount(page, 'flyout', byPerson([]));
+    const root = page.locator('#root');
+    await expect(root).toContainText(/PAUSED\s*Wed, 21:35 NZST/);
+    await expect(root).not.toContainText(/By |platform team/);
+});
+
+test('two columns: the schedule sits beside the state on a wide panel', async ({page}) => {
+    await page.setViewportSize({width: 1400, height: 900});
+    await mount(page, 'flyout', fixtures.paused);
+    const state = await page.getByRole('region', {name: 'Pause', exact: true}).boundingBox();
+    const schedule = await page.getByRole('region', {name: 'Schedule'}).boundingBox();
+    expect(schedule!.x).toBeGreaterThan(state!.x + state!.width);
+    expect(Math.abs(schedule!.y - state!.y)).toBeLessThan(5);
+});
+
+test('two columns: on a narrow panel they stack, the schedule under the actions', async ({page}) => {
+    await page.setViewportSize({width: 760, height: 1200});
+    await mount(page, 'flyout', fixtures.paused);
+    const state = await page.getByRole('region', {name: 'Pause', exact: true}).boundingBox();
+    const schedule = await page.getByRole('region', {name: 'Schedule'}).boundingBox();
+    expect(schedule!.y).toBeGreaterThan(state!.y + state!.height);
+    expect(Math.abs(schedule!.x - state!.x)).toBeLessThan(5);
+});
+
+test('primary buttons are dark grey pills, left-aligned under their choices', async ({page}) => {
+    await mount(page, 'flyout', fixtures.paused);
+    const btn = page.getByRole('button', {name: 'RESUME FOR 2H'});
+    expect(await btn.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(91, 106, 117)');
+    const box = await page.getByRole('region', {name: 'RESUME IT NOW FOR'}).boundingBox();
+    const b = await btn.boundingBox();
+    expect(b!.x - box!.x).toBeLessThan(40);
+});
+
+// The TODAY bar is the viewer's day. The harness runs in UTC; these also run
+// as a viewer in Toronto and one in Auckland.
+const todayBar = (page: Page) => page.getByRole('region', {name: 'Today'});
+
+test("TODAY bar: a viewer in UTC sees Auckland's running hours moved into their day, with a zone note", async ({page}) => {
+    await mount(page, 'flyout', fixtures.paused);
+    await expect(todayBar(page)).toContainText('Times in your zone, UTC. The schedule is set in Pacific/Auckland.');
+    await expect(todayBar(page).getByRole('img')).toHaveAttribute('aria-label', 'Today: on schedule 00:00 to 08:00, on schedule 20:00 to 24:00');
+});
+
+test.describe('TODAY bar for a viewer in Toronto', () => {
+    test.use({timezoneId: 'America/Toronto'});
+    test("shows the Toronto day and says the schedule's zone", async ({page}) => {
+        await mount(page, 'flyout', fixtures.paused);
+        await expect(todayBar(page)).toContainText('Times in your zone, EDT. The schedule is set in Pacific/Auckland.');
+        await expect(todayBar(page).getByRole('img')).toHaveAttribute('aria-label', 'Today: on schedule 00:00 to 04:00, on schedule 16:00 to 24:00');
+        // Running hours and next change stay in the schedule's zone, labelled.
+        await expect(page.getByRole('region', {name: 'Schedule'})).toContainText('NZST');
+    });
+});
+
+test.describe('TODAY bar for a viewer in Auckland', () => {
+    test.use({timezoneId: 'Pacific/Auckland'});
+    test('shows the schedule as written, with no zone note', async ({page}) => {
+        await mount(page, 'flyout', fixtures.paused);
+        await expect(todayBar(page).getByRole('img')).toHaveAttribute('aria-label', 'Today: on schedule 08:00 to 20:00');
+        await expect(todayBar(page)).not.toContainText('Times in your zone');
+    });
+});
+
+test("themes: the flyout follows Argo CD's dark theme class, and is light without it", async ({page}) => {
+    await mount(page, 'flyout', fixtures.paused);
+    const schedule = page.getByRole('region', {name: 'Schedule'});
+    const colours = () => schedule.evaluate(el => ({bg: getComputedStyle(el).backgroundColor, text: getComputedStyle(el).color}));
+    expect(await colours()).toEqual({bg: 'rgb(255, 255, 255)', text: 'rgb(73, 87, 99)'});
+    await page.evaluate(() => document.body.classList.add('theme-dark'));
+    expect(await colours()).toEqual({bg: 'rgb(48, 50, 55)', text: 'rgb(222, 230, 235)'});
+});
+
+test('status panel captions follow the design wording', async ({page}) => {
+    await mount(page, 'statusPanel', fixtures.scheduled);
+    await expect(page.locator('#root')).toContainText('On schedule · pauses at 20:00 NZDT');
+    await mount(page, 'statusPanel', fixtures.paused);
+    await expect(page.locator('#root')).toContainText('Paused by schedule');
+    await mount(page, 'statusPanel', fixtures.misconfigured);
+    await expect(page.locator('#root')).toContainText('Two settings conflict. Nothing will change.');
+});
+
+test('app view: LAST CHANGE, and a services table with what is really running', async ({page}) => {
+    await mount(page, 'appView', fixtures.paused);
+    await expect(page.getByRole('region', {name: 'Schedule'})).toContainText(/LAST CHANGE\s*Paused by schedule, Wed, 20:00 NZST/);
+    const table = page.getByRole('table', {name: `Services in ${NS}`});
+    await expect(table.getByRole('row').nth(1)).toContainText(/Deployment\s*web\s*0 \/ 0\s*Paused/);
+    await expect(page.locator('#root')).toContainText('While paused, Argo CD still shows the Application as Healthy. This list shows what is really running.');
 });

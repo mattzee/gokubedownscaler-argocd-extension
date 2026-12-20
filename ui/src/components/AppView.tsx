@@ -1,50 +1,26 @@
 import * as React from 'react';
 import {doResume} from '../api/status';
+import {countText, headingOf, serviceRows, type ServiceState} from '../core/services';
 import {usePause} from '../state/usePause';
 import type {AppViewProps} from '../types/extensions';
+import {missedLine} from '../core/services';
+import {Box, ScheduleRows, sectionLabel} from './blocks';
 import {DUR_CODE, DURATIONS, forOrUntil} from './durations';
-import {FONT, interactive, NoticeBanner} from './parts';
+import {FONT, glyph, interactive, NoticeBanner} from './parts';
+import {C} from './theme';
 import {view} from './view';
 
-function Card({children, extra}: {children: React.ReactNode; extra?: React.CSSProperties}) {
-    return (
-        <div
-            style={Object.assign(
-                {
-                    background: '#fff',
-                    borderRadius: '5px',
-                    boxShadow: '0 1px 2px rgba(0,0,0,.14)',
-                    padding: '28px 32px'
-                },
-                extra || {}
-            )}>
-            {children}
-        </div>
-    );
-}
+const STATE: Record<ServiceState, {word: string; icon: string; color: string}> = {
+    stopping: {word: 'Stopping', icon: 'fa-arrows-rotate pause-spin', color: C.running},
+    starting: {word: 'Starting', icon: 'fa-arrows-rotate pause-spin', color: C.running},
+    running: {word: 'Running', icon: 'fa-circle-check', color: C.success},
+    paused: {word: 'Paused', icon: 'fa-pause-circle', color: C.paused},
+    waiting: {word: 'Waiting', icon: 'fa-hourglass-half', color: C.failed}
+};
 
-function CardTitle({children}: {children: React.ReactNode}) {
-    return <div style={{margin: '0 0 22px', fontSize: '13px', letterSpacing: '.05em', color: 'rgb(101,115,127)', fontWeight: 600}}>{children}</div>;
-}
+const KIND_LABEL: Record<string, string> = {Cluster: 'Cluster (CNPG)'};
 
-function Row({k, v, color, last}: {k: string; v: string; color?: string; last?: boolean}) {
-    return (
-        <div
-            style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                fontSize: '15px',
-                color: '#434C57',
-                lineHeight: '46px',
-                borderBottom: last ? 'none' : '1px solid #EDF1F3'
-            }}>
-            <span style={{color: '#8FA4B1'}}>{k}</span>
-            {/* Plain text: there is nothing to link to. */}
-            <span style={{fontWeight: 500, color: color || '#434C57'}}>{v}</span>
-        </div>
-    );
-}
+const cols: React.CSSProperties[] = [{flex: '0 0 28%'}, {flex: '1 1 0', minWidth: 0}, {flex: '0 0 15%'}, {flex: '0 0 20%'}];
 
 // The "Pause" app view.
 export function AppView({application}: AppViewProps) {
@@ -52,134 +28,140 @@ export function AppView({application}: AppViewProps) {
     const [chosen, setChosen] = React.useState('2h');
 
     if (!status) {
-        return <div style={{fontFamily: FONT, padding: '34px 38px', color: '#8FA4B1'}}>{error || 'Loading…'}</div>;
+        return <div style={{fontFamily: FONT, padding: '34px 38px', color: C.label}}>{error || 'Loading…'}</div>;
     }
     // shouldDisplay only knows the Namespace is in the tree, not whether pause
     // is enabled on it, so the enablement guard also lives here.
     if (!status.enabled) {
         return (
-            <div style={{fontFamily: FONT, padding: '34px 38px', color: '#8FA4B1', fontSize: '15px', lineHeight: 1.6, maxWidth: '70ch'}}>
+            <div style={{fontFamily: FONT, padding: '34px 38px', color: C['text-1'], fontSize: '15px', lineHeight: 1.6, maxWidth: '70ch'}}>
                 {status.tracked === false
-                    ? `Pause is not set up for namespace ${status.namespace || '(unknown)'}. Argo CD can't see the namespace because it isn't part of this Application in Git. Ask your platform team to add it, with namespace-pause/enabled: "true".`
-                    : `Pause is not turned on for namespace ${status.namespace || '(unknown)'}. Ask your platform team to turn it on.`}
+                    ? `Pause is not set up for namespace ${status.namespace || '(unknown)'}. Argo CD can't see the namespace because it isn't part of this Application in Git. To set it up, add the namespace to the Application in Git with namespace-pause/enabled: "true".`
+                    : `Pause is not turned on for namespace ${status.namespace || '(unknown)'}. To turn it on, add namespace-pause/enabled: "true" to the namespace in Git.`}
             </div>
         );
     }
-    const p = view(status);
-    const pausedBy = status.openEnded ? 'Paused until someone resumes it' : status.forceDowntime ? 'Paused by someone' : 'Paused by its schedule';
-    const currently = p.phase === 'paused' ? pausedBy : p.phase === 'scheduled' ? 'Running on its schedule' : p.phase === 'ondemand' ? 'Running on demand' : p.label;
-
-    const pill = (label: string) => {
-        const active = label === chosen;
-        return (
-            <div
-                key={label}
-                {...interactive(() => setChosen(label), {role: 'radio', selected: active})}
-                style={{
-                    // Sized to the label, like the flyout's pills.
-                    cursor: 'pointer',
-                    flex: '0 0 auto',
-                    minWidth: '52px',
-                    padding: '0 16px',
-                    boxSizing: 'border-box',
-                    whiteSpace: 'nowrap',
-                    textAlign: 'center',
-                    fontSize: '14px',
-                    fontWeight: 500,
-                    lineHeight: '36px',
-                    borderRadius: '18px',
-                    color: active ? '#fff' : '#00A2B3',
-                    background: active ? '#00A2B3' : 'transparent',
-                    boxShadow: active ? 'none' : 'inset 0 0 0 1px #1FBDD0'
-                }}>
-                {label}
-            </div>
-        );
-    };
+    const now = status.at || 0;
+    const p = view(status, now);
+    // One row per workload here, as Argo names them; the flyout groups by operator.
+    const table = serviceRows(
+        (status.workloads || []).map(w => Object.assign({}, w, {ownerKind: '', ownerName: ''})),
+        headingOf(status.state)
+    );
 
     return (
-        <div
-            style={{
-                fontFamily: FONT,
-                background: '#F4F6F8',
-                padding: '34px 38px',
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '32px',
-                color: '#434C57',
-                minHeight: '100%',
-                boxSizing: 'border-box'
-            }}>
-            {/* left column */}
-            <div style={{width: '640px', maxWidth: '100%', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '32px'}}>
-                <Card>
-                    <CardTitle>SCHEDULE</CardTitle>
-                    <Row k='Running hours' v={status.uptime || 'None, it runs only when someone resumes it'} />
-                    <Row k='Timezone' v={status.timezone || 'None'} />
-                    <Row k='Next transition' v={p.nextTransition || 'None'} />
-                    <Row k='Currently' v={currently} color={p.color} />
-                    <Row k='Defined in' v='Git' last />
-                    <div style={{marginTop: '20px', fontSize: '14px', color: '#8FA4B1', lineHeight: 1.6}}>
-                        The schedule is set in Git, so you can't change it here. To change it, open a pull request or ask your platform team.
-                    </div>
-                </Card>
-                {/* Driven by the same phase model as the flyout, so it never
-                    contradicts the live state. When the phase offers no resume, it
-                    says so instead of offering a RESUME that would be refused. */}
-                <Card>
-                    <CardTitle>RESUME ON DEMAND</CardTitle>
-                    {notice && (
-                        <div style={{marginBottom: '18px'}}>
-                            <NoticeBanner notice={notice} />
+        <div className='pz-wrap' style={{fontFamily: FONT, color: C['text-1'], padding: '34px 38px', boxSizing: 'border-box', minHeight: '100%'}}>
+            <div className='pz-cols'>
+                <div className='pz-col pz-col-main'>
+                    <Box label='Pause'>
+                        <div style={sectionLabel}>PAUSE · NAMESPACE {status.namespace}</div>
+                        <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
+                            {glyph(p.icon, p.color, {fontSize: '24px'})}
+                            <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
                         </div>
-                    )}
-                    <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6, marginBottom: '22px'}}>
-                        {p.showResume
-                            ? 'Resuming keeps it running for the time you pick. After that, it goes back to its schedule.'
-                            : p.primary === 'clear'
-                              ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
-                              : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
-                    </div>
-                    {p.showResume && <div style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>{DURATIONS.map(pill)}</div>}
-                    {p.showResume && (
-                        <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '24px'}}>
-                            <span style={{fontSize: '14px', color: '#8FA4B1'}}>Ready in about three minutes</span>
-                            <span
-                                // Labelled "start" (the resume action) and gated on busy, so a double-click can't fire two mutations.
-                                {...interactive(busy ? null : () => act((a, s) => doResume(a, s, DUR_CODE[chosen] || '1h'), 'resume'))}
-                                style={{
-                                    cursor: busy ? 'default' : 'pointer',
-                                    opacity: busy ? 0.6 : 1,
-                                    fontSize: '14px',
-                                    fontWeight: 600,
-                                    letterSpacing: '.03em',
-                                    padding: '11px 22px',
-                                    borderRadius: '22px',
-                                    color: '#F8FBFB',
-                                    background: '#00A2B3'
-                                }}>
-                                {/* The card title ends in FOR (RESUME IT NOW FOR); End of day reads UNTIL. */}
-                                {`${(p.resumeTitle || 'RESUME FOR').replace(/ FOR$/, '')} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()}
-                            </span>
+                        <div style={{fontSize: '14px', marginTop: '12px', lineHeight: 1.5}}>{p.detail}</div>
+                    </Box>
+                    <Box label='Schedule'>
+                        <div style={sectionLabel}>SCHEDULE</div>
+                        <ScheduleRows uptime={status.uptime} source={status.scheduleSource} timezone={status.timezone} nextChange={p.nextTransition} lastChange={p.lastChange} />
+                    </Box>
+                    {/* Driven by the same phase model as the flyout, so it never
+                        contradicts the live state. When the phase offers no resume, it
+                        says so instead of offering a RESUME that would be refused. */}
+                    <Box label='Resume on demand'>
+                        <div style={sectionLabel}>RESUME ON DEMAND</div>
+                        {notice && (
+                            <div style={{marginBottom: '16px'}}>
+                                <NoticeBanner notice={notice} />
+                            </div>
+                        )}
+                        <div style={{fontSize: '14px', lineHeight: 1.6, marginBottom: '16px'}}>
+                            {p.showResume
+                                ? 'Runs outside its normal hours until the time is up, then goes back to its normal schedule.'
+                                : p.primary === 'clear'
+                                  ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
+                                  : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
                         </div>
-                    )}
-                    {error && <div style={{fontSize: '13px', color: '#E96D76', marginTop: '14px'}}>{error}</div>}
-                </Card>
-            </div>
-            {/* right column */}
-            <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: '32px', minWidth: '280px'}}>
-                <Card extra={{flex: 1}}>
-                    <CardTitle>{'SERVICES IN ' + (status.namespace || '').toUpperCase()}</CardTitle>
-                    <div style={{fontSize: '15px', color: '#495763', lineHeight: 1.6}}>
-                        {'To see each service and whether it is ready, switch to the '}
-                        <span style={{fontWeight: 500}}>Tree</span>
-                        {' or '}
-                        <span style={{fontWeight: 500}}>Pods</span>
-                        {' view. While this namespace is paused, Argo CD still shows the Application as '}
-                        <span style={{fontWeight: 500}}>Healthy</span>
-                        {', so check this Pause view to see whether the namespace is actually running.'}
-                    </div>
-                </Card>
+                        {p.showResume && (
+                            <div role='radiogroup' aria-label='Resume for' style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>
+                                {DURATIONS.map(d => (
+                                    <div key={d} className='pz-pill' {...interactive(() => setChosen(d), {role: 'radio', selected: d === chosen})}>
+                                        {d}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {p.showResume && (
+                            <div style={{marginTop: '20px'}}>
+                                <span className='pz-btn' {...interactive(busy ? null : () => act((a, s) => doResume(a, s, DUR_CODE[chosen] || '1h'), 'resume'))}>
+                                    {/* The phase title ends in FOR (RESUME IT NOW FOR); the button
+                                        reads RESUME FOR 2H, or UNTIL for End of day. */}
+                                    {`${(p.resumeTitle || 'RESUME FOR').replace(/ IT NOW/, '').replace(/ FOR$/, '')} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()}
+                                </span>
+                            </div>
+                        )}
+                        {error && <div style={{fontSize: '13px', color: C.failed, marginTop: '14px'}}>{error}</div>}
+                    </Box>
+                </div>
+                <div className='pz-col pz-col-side'>
+                    <section aria-label={'Services in ' + status.namespace}>
+                        <div style={sectionLabel}>{'SERVICES IN ' + (status.namespace || '').toUpperCase()}</div>
+                        <div role='table' aria-label={'Services in ' + status.namespace}>
+                            <div
+                                role='row'
+                                style={{display: 'flex', gap: '12px', padding: '0 32px 10px', fontSize: '12px', fontWeight: 500, color: C.label, textTransform: 'uppercase'}}>
+                                {['Kind', 'Name', 'Ready', 'State'].map((h, i) => (
+                                    <span key={h} role='columnheader' style={cols[i]}>
+                                        {h}
+                                    </span>
+                                ))}
+                            </div>
+                            {(status.workloads || []).map((w, i) => {
+                                const r = table[i];
+                                const s = STATE[r.state];
+                                return (
+                                    <div
+                                        key={`${w.kind}/${w.name}`}
+                                        role='row'
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '12px',
+                                            minHeight: '52px',
+                                            padding: '0 32px',
+                                            marginBottom: '8px',
+                                            background: C['bg-2'],
+                                            borderRadius: '4px',
+                                            boxShadow: '1px 2px 3px rgba(0,0,0,.1)',
+                                            fontSize: '14px'
+                                        }}>
+                                        <span role='cell' style={cols[0]}>
+                                            {KIND_LABEL[w.kind] || w.kind}
+                                        </span>
+                                        <span role='cell' style={Object.assign({color: C['text-2']}, cols[1])}>
+                                            {w.name}
+                                        </span>
+                                        <span role='cell' style={cols[2]}>
+                                            {`${w.ready} / ${w.desired}`}
+                                        </span>
+                                        <span
+                                            role='cell'
+                                            style={Object.assign({display: 'flex', alignItems: 'center', gap: '8px', color: s.color}, cols[3])}
+                                            title={countText(r) || undefined}>
+                                            {glyph(s.icon, s.color)}
+                                            {s.word}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                            {!(status.workloads || []).length && <div style={{fontSize: '14px'}}>No services found in this namespace.</div>}
+                        </div>
+                        {status.missedServices ? <div style={{fontSize: '14px', marginTop: '14px'}}>{missedLine(status.missedServices)}</div> : null}
+                        <div style={{fontSize: '14px', marginTop: '14px', lineHeight: 1.6}}>
+                            While paused, Argo CD still shows the Application as Healthy. This list shows what is really running.
+                        </div>
+                    </section>
+                </div>
             </div>
         </div>
     );

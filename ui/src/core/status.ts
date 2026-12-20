@@ -1,7 +1,8 @@
-import type {KubeObject, ResourceNode} from '../types/argo';
+import type {KubeEvent, KubeObject, ResourceNode} from '../types/argo';
 import {ANN, pauseEnabled, type Annotations} from './annotations';
 import {parseForce} from './force';
-import {isUp, nextScheduledDown, nextUptimeStart, parseUptime, type UptimeWindow} from './schedule';
+import {isUp, lastScheduledChange, nextScheduledDown, nextUptimeStart, parseUptime, type UptimeWindow} from './schedule';
+import {headingOf, serviceRows, waitingByWorkload, type ServiceRow} from './services';
 import {iso, MIN} from './time';
 import {byKindName, podCounts, workloadOf, type Workload} from './workloads';
 
@@ -11,6 +12,20 @@ export type PauseState = 'disabled' | 'scheduled-up' | 'on-demand-up' | 'paused'
 // Transition is whether the cluster has caught up with the state.
 export type Transition = 'resuming' | 'resuming-capacity' | 'pausing' | '';
 
+// Where the schedule comes from: 'git' when the running hours on the namespace
+// match its manifest in Git, 'cluster' when they were set on the cluster and Git
+// says something else (or nothing), '' when Argo CD couldn't tell us.
+export type ScheduleSource = 'git' | 'cluster' | '';
+
+// Compares the running hours on the live namespace with the ones in its Git
+// manifest. undefined means the manifest couldn't be read; null means Git has
+// no manifest for it.
+export function scheduleSourceOf(target: KubeObject | null | undefined, liveUptime: string): ScheduleSource {
+    if (target === undefined) return '';
+    const inGit = (target && target.metadata && target.metadata.annotations && target.metadata.annotations[ANN.uptime]) || '';
+    return inGit === liveUptime ? 'git' : 'cluster';
+}
+
 export interface PauseStatus {
     application: string;
     namespace: string;
@@ -18,6 +33,7 @@ export interface PauseStatus {
     enabled: boolean;
     uptime: string;
     timezone: string;
+    scheduleSource: ScheduleSource;
     forceUptime: string;
     forceDowntime: string;
     scheduledUp: boolean;
@@ -31,7 +47,21 @@ export interface PauseStatus {
     pendingPods: number;
     unschedulablePods: number;
     workloads: Workload[];
+    // The flyout's services list, one row per service.
+    services: ServiceRow[];
+    // When this status was read (epoch ms), so renders stay pure and agree on "now".
+    at: number;
     transition: Transition;
+    // When the current state began (RFC3339), or '' when nothing records it:
+    // the start of the pause or keep-running window, or the schedule's last change.
+    since: string;
+    // The state comes from the schedule alone, with no pause or keep-running set.
+    bySchedule: boolean;
+    // Who paused it, from Argo CD's action event, or '' when Argo CD no longer
+    // has the event (or never had one, as when it was paused with kubectl).
+    pausedBy: string;
+    // Services in the tree that Argo CD wouldn't show, so the list leaves them out.
+    missedServices: number;
     warnings: string[];
 }
 
@@ -43,6 +73,39 @@ export interface StatusInput {
     now?: number | null;
     workloads?: KubeObject[];
     pods?: ResourceNode[];
+    // Every tree node in the namespace, to find the pods each service is waiting on.
+    nodes?: ResourceNode[];
+    // Original counts read from operator resources, keyed "Kind/name".
+    ownerOriginals?: Record<string, number | null>;
+    // The Application's events, to find who paused it.
+    events?: KubeEvent[];
+    scheduleSource?: ScheduleSource;
+}
+
+// Argo CD writes "<user> ran action pause on resource /Namespace/<ns>" when
+// someone runs the pause action (server/application/application.go).
+const PAUSE_EVENT = /^(.+) ran action pause on resource \/Namespace\/(.+)$/;
+const MATCH_WINDOW = 2 * MIN;
+
+const eventTime = (e: KubeEvent): number => Date.parse(e.eventTime || e.lastTimestamp || e.firstTimestamp || (e.metadata && e.metadata.creationTimestamp) || '');
+
+// The person behind the current pause. With a window, the event must be within
+// two minutes of its start, because the action writes the window as it runs.
+// An open-ended pause takes the latest pause event.
+export function pauseEventUser(events: KubeEvent[] | null | undefined, namespace: string, windowStart: number | null): string {
+    let best: {user: string; at: number} | null = null;
+    (events || []).forEach(e => {
+        if (e.reason !== 'ResourceActionRan') return;
+        const m = PAUSE_EVENT.exec((e.message || '').trim());
+        if (!m || m[2] !== namespace || m[1] === 'Unknown user') return;
+        const at = eventTime(e);
+        if (isNaN(at)) return;
+        if (windowStart != null) {
+            if (Math.abs(at - windowStart) > MATCH_WINDOW) return;
+            if (!best || Math.abs(at - windowStart) < Math.abs(best.at - windowStart)) best = {user: m[1], at};
+        } else if (!best || at > best.at) best = {user: m[1], at};
+    });
+    return best ? (best as {user: string}).user : '';
 }
 
 type TransitionWorkload = Pick<Workload, 'desired' | 'ready'> & {paused?: boolean};
@@ -71,6 +134,7 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         enabled: inp.tracked !== false && pauseEnabled(ann),
         uptime: ann[ANN.uptime] || '',
         timezone: '',
+        scheduleSource: inp.scheduleSource || '',
         forceUptime: ann[ANN.forceUptime] || '',
         forceDowntime: ann[ANN.forceDowntime] || '',
         scheduledUp: false,
@@ -83,7 +147,13 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         pendingPods: 0,
         unschedulablePods: 0,
         workloads: [],
+        services: [],
+        at: now,
         transition: '',
+        since: '',
+        bySchedule: false,
+        pausedBy: '',
+        missedServices: 0,
         warnings: []
     };
     if (!st.enabled) {
@@ -163,5 +233,23 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
     st.workloads = (inp.workloads || []).map(workloadOf).sort(byKindName);
     Object.assign(st, podCounts(inp.pods));
     st.transition = deriveTransition(st.state, st.workloads, st.runningPods, st.unschedulablePods);
+
+    // When this state began, and whether the schedule alone set it.
+    if (st.state === 'paused' || st.state === 'scheduled-up' || st.state === 'on-demand-up') {
+        const f = st.state === 'paused' ? fd : fu;
+        // With no running hours there is no schedule to have done it.
+        st.bySchedule = !f.active && ws.length > 0;
+        if (f.active && f.absolute) st.since = iso(f.from);
+        else if (!f.active) {
+            const at = lastScheduledChange(ws, now);
+            if (at != null) st.since = iso(at);
+        }
+    }
+    if (st.state === 'paused' && fd.active) {
+        st.pausedBy = pauseEventUser(inp.events, st.namespace, fd.absolute ? fd.from : null);
+    }
+
+    const heading = headingOf(st.state);
+    st.services = serviceRows(st.workloads, heading, heading === 'up' ? waitingByWorkload(inp.nodes || inp.pods) : null, inp.ownerOriginals);
     return st;
 }

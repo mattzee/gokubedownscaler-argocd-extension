@@ -95,7 +95,7 @@ export function usePause(application: Application) {
                     if (label === 'pause') {
                         warn("Nothing changed. The pause wasn't saved. Try again, or check the namespace's events in Argo CD.");
                     } else if (label === 'clear') {
-                        warn("Nothing changed. The two settings are still there, so it still needs attention. Check the namespace's events in Argo CD, or ask your platform team.");
+                        warn("Nothing changed. The two settings are still there, so it still needs attention. Check the namespace's events in Argo CD.");
                     } else {
                         warn('Nothing changed. It was already set this way.');
                     }

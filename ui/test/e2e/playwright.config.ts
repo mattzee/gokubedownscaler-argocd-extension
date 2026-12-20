@@ -1,14 +1,16 @@
 import {defineConfig, devices} from '@playwright/test';
 
 // End-to-end tests: real Argo CD, the real extension and real downscalers on
-// Docker Desktop. They need the e2e setup: make test-e2e from the repo root brings it
-// up, runs these and takes it down again.
+// Docker Desktop. They need the e2e setup, brought up once with
+// make -C e2e-setup up. Before each run, global-setup.ts checks it is up and
+// loads the current extension build into Argo CD if it has changed.
 //
 // Headless by default. HEADED=1 opens Chromium and slows each step down so you
 // can watch (PWSLOWMO milliseconds, default 400).
 const headed = process.env.HEADED === '1';
 
 export default defineConfig({
+    globalSetup: './global-setup.ts',
     testDir: '.',
     testMatch: '*.spec.ts',
     projects: [{name: 'e2e · needs the e2e setup'}],

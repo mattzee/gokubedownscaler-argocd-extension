@@ -9,12 +9,31 @@ export interface Workload {
     ready: number;
     paused: boolean;
     owner: string;
+    // The controlling owner from ownerReferences, such as the RedisReplication
+    // that runs a StatefulSet. Empty when nothing controls it.
+    ownerKind: string;
+    ownerName: string;
+    // What it ran before the downscaler stopped it (downscaler/original-replicas),
+    // or null when nothing recorded it.
+    original: number | null;
 }
 
 // A workload at zero with a recorded original is still paused. The annotation
 // alone is not enough, because an operator puts its StatefulSet back itself and
 // can leave a stale original-replicas behind.
 const paused = (ann: Annotations, desired: number): boolean => !!ann[ANN.originalReplicas] && desired === 0;
+
+// The recorded count from before a pause. A value that isn't a whole number
+// (a percentage, or garbage) is treated as unknown rather than guessed.
+export function originalOf(m: KubeObject | null | undefined): number | null {
+    const v = ((m && m.metadata && m.metadata.annotations) || {})[ANN.originalReplicas];
+    return v !== undefined && /^\d+$/.test(v.trim()) ? parseInt(v, 10) : null;
+}
+
+function controllerOf(m: KubeObject): {kind: string; name: string} {
+    const ctl = ((m.metadata && m.metadata.ownerReferences) || []).find(o => o.controller);
+    return ctl ? {kind: ctl.kind, name: ctl.name || ''} : {kind: '', name: ''};
+}
 
 function ownerOf(m: KubeObject): string {
     const md: Partial<ObjectMeta> = m.metadata || {};
@@ -34,10 +53,32 @@ export function workloadOf(m: KubeObject): Workload {
         // CloudNativePG
         const hibernated = ann[ANN.hibernation] === 'on';
         const desired = hibernated ? 0 : spec.instances || 0;
-        return {kind: 'Cluster', name: md.name as string, desired, ready: st.readyInstances || 0, paused: hibernated || paused(ann, desired), owner: ownerOf(m)};
+        const ctl = controllerOf(m);
+        return {
+            kind: 'Cluster',
+            name: md.name as string,
+            desired,
+            ready: st.readyInstances || 0,
+            paused: hibernated || paused(ann, desired),
+            owner: ownerOf(m),
+            ownerKind: ctl.kind,
+            ownerName: ctl.name,
+            original: originalOf(m)
+        };
     }
     const desired = spec.replicas == null ? 1 : spec.replicas; // unset means 1
-    return {kind: m.kind, name: md.name as string, desired, ready: st.readyReplicas || 0, paused: paused(ann, desired), owner: ownerOf(m)};
+    const ctl = controllerOf(m);
+    return {
+        kind: m.kind,
+        name: md.name as string,
+        desired,
+        ready: st.readyReplicas || 0,
+        paused: paused(ann, desired),
+        owner: ownerOf(m),
+        ownerKind: ctl.kind,
+        ownerName: ctl.name,
+        original: originalOf(m)
+    };
 }
 
 export const byKindName = (a: Workload, b: Workload): number => (a.kind === b.kind ? (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.kind < b.kind ? -1 : 1);

@@ -7,6 +7,6 @@
 do
   local ann = obj.metadata.annotations
   if ann == nil or (ann["namespace-pause/enabled"] ~= "true" and ann["environment-parking/enabled"] ~= "true") then
-    error("Pause is not turned on for this namespace. Ask your platform team to add the annotation namespace-pause/enabled: \"true\".", 0)
+    error("Pause is not turned on for this namespace. To turn it on, add the annotation namespace-pause/enabled: \"true\" to it.", 0)
   end
 end

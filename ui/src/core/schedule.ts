@@ -87,3 +87,34 @@ export function nextScheduledWake(ws: UptimeWindow[], from: number): number | nu
     for (; t < limit; t += MIN) if (isUp(ws, t)) return t;
     return null;
 }
+
+// When the schedule last changed state at or before `at`: the first minute of
+// the stretch `at` is in. Null for an empty schedule, or one that hasn't
+// changed within the horizon (always up, or never up).
+export function lastScheduledChange(ws: UptimeWindow[], at: number): number | null {
+    if (!ws.length) return null;
+    const up = isUp(ws, at);
+    let t = floorMin(at);
+    for (const limit = at - HORIZON; t > limit; t -= MIN) if (isUp(ws, t - MIN) !== up) return t;
+    return null;
+}
+
+// The stretches of one local day, start to end, each up or down by the
+// schedule. dayStart and dayEnd are the day's real instants, so a
+// daylight-saving day is 23 or 25 hours long.
+export interface DaySpan {
+    from: number;
+    to: number;
+    up: boolean;
+}
+
+export function daySpans(ws: UptimeWindow[], dayStart: number, dayEnd: number): DaySpan[] {
+    const spans: DaySpan[] = [];
+    for (let t = dayStart; t < dayEnd; t += MIN) {
+        const up = isUp(ws, t);
+        const last = spans[spans.length - 1];
+        if (last && last.up === up) last.to = t + MIN;
+        else spans.push({from: t, to: t + MIN, up});
+    }
+    return spans;
+}

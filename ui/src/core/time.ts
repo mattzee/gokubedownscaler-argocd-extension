@@ -82,6 +82,12 @@ export function endOfDay(now: number, tz: string): number {
     return zonedTime(tz, l.y, l.mo, l.d + 1, 0, 0);
 }
 
+// Local midnight at the start of the day `now` is in, in zone tz.
+export function startOfDay(now: number, tz: string): number {
+    const l = local(tz, now);
+    return zonedTime(tz, l.y, l.mo, l.d, 0, 0);
+}
+
 export const floorMin = (ms: number): number => Math.floor(ms / MIN) * MIN;
 
 // RFC3339 in UTC, without milliseconds: the form the Lua actions and the

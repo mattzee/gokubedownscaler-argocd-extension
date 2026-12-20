@@ -12,8 +12,6 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      ARGOCD_VERSION: v3.5.2 # the Lua sandbox the actions run in
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -23,13 +21,10 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
-      - name: Install argocd CLI and Lua
-        run: |
-          curl -sSfL -o /usr/local/bin/argocd \
-            "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-amd64"
-          chmod +x /usr/local/bin/argocd
-          sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
 
+      # Fetches the argocd CLI at the Makefile's ARGOCD_CLI_VERSION, as on a laptop.
       - name: "integration: Lua actions through the argocd CLI"
         run: make test-actions
 

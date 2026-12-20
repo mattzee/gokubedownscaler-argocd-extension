@@ -39,7 +39,13 @@ The extension only writes annotations on the Namespace. GoKubeDownscaler scales 
 - Deployments and StatefulSets are scaled to zero and restored afterwards.
 - Operator-managed services that have their own way to suspend are described by workload definitions. A suspend-type definition lists the annotations to set when pausing (`suspend.setAnnotations`) and when resuming (`resume.setAnnotations`).
 - Redis from the Opstree operator is paused by setting `redisreplication.opstreelabs.in/skip-reconcile` or `redissentinel.opstreelabs.in/skip-reconcile`, so the operator stops fighting the change. Then its child StatefulSets are scaled to zero. `clusterSize` is never changed.
-- CloudNativePG shows up as "Hibernated" in the services list, because that's the term CNPG itself uses.
+- A CloudNativePG database shows as "Paused" like every other service, even though CNPG itself calls this hibernation. People should only have to learn one word.
+
+## Services list in the flyout (agreed, not built yet)
+
+We drew four ways to show services changing: status rows, progress bars, rows grouped by state, and one square per copy like Argo's Pods view. We chose status rows. They're the easiest for testers, new developers and product owners to read, and they use Argo's detail-row style. A rotating arrow marks a service that is changing, and every other row shows its current status icon.
+
+![Services list ideas](images/services-list-ideas-light.png)
 
 ## Who paused it (agreed, not built yet)
 
@@ -47,11 +53,19 @@ People will ask "who paused my namespace?". We use only what Argo CD already pro
 
 - Every time someone runs a resource action, the Argo CD server writes a Kubernetes event with reason `ResourceActionRan`. Its message reads "`<user>` ran action pause on resource /Namespace/`<ns>`". The server also writes a line to its audit log. Both are on by default (`--enable-k8s-event=all`).
 - The extension reads the Application's events (`GET /api/v1/applications/<app>/events`), which is the same source as Argo's Events tab, and shows "By `<user>`, 25 minutes ago". It doesn't read the resource events, because Argo keeps those in the argocd namespace and they can't be found that way for a remote cluster.
-- Kubernetes deletes events after about an hour. After that, the extension shows when the pause started, which it takes from the start of the force-downtime window that the pause action already writes. It then says "ask your platform team", who can look in Argo CD's audit log.
+- Kubernetes deletes events after about an hour. After that, the extension shows when the pause started, which it takes from the start of the force-downtime window that the pause action already writes, and says nothing about who.
 - We don't store the name, a reason or anything else on the namespace. Lua resource actions can't see who called them, so any name we saved would come from the browser and couldn't be trusted.
 
-A longer-term audit trail may come later. This could be a proxy-extension backend that reads Argo's `Argocd-Username` header, or shipping Argo's audit log to a log store. We haven't started on either.
+A longer-term audit trail will be a separate pull request. This could be a proxy-extension backend that reads Argo's `Argocd-Username` header, or shipping Argo's audit log to a log store. We haven't started on either.
 
 ## Still open
 
 - The repo (`argocd-extension-parking`), the registration id in the code (`environment-parking`) and the extension name used by the installer and the `X-Argo-Extension` header (`parking`) keep their names for now. The plan is one breaking release that changes the registration id and renames the repo, for example to `argocd-extension-pause`.
+
+## Counts for services run by an operator
+
+When the downscaler pauses a kind defined in a DownscaleResource, it writes `downscaler/original-replicas` on the operator's own resource, not on the StatefulSet the operator runs. To show "0 of 3" for a paused Redis or RabbitMQ, the extension reads that resource, using the same Argo CD call it uses for Deployments. It does this only while the operator's workloads are at zero, so a running namespace makes no extra calls. It needs no list of operators: any owner of a StatefulSet that carries the annotation works.
+
+## Where the schedule is defined
+
+The DEFINED IN row is worked out, not fixed text. The extension asks Argo CD for the namespace's manifest from Git (the managed-resources call, with the same permission as reading the namespace) and compares its running hours with the live ones. If they match, it shows "Git (read only here)". If Git has different running hours, or none, it shows "The cluster, not Git". If Argo CD won't show the Git copy, the row is left out rather than guessed. The answer is kept for a minute, and read again as soon as the running hours change.

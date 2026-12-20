@@ -1,4 +1,4 @@
-import type {Application, ApplicationTree, KubeObject} from '../types/argo';
+import type {Application, ApplicationTree, EventList, KubeObject} from '../types/argo';
 
 // Everything goes through Argo's own API as the signed-in user, so Argo RBAC
 // decides what each person may see and do. No backend of our own.
@@ -92,6 +92,31 @@ export async function getResource(app: Application, ref: ResourceRef): Promise<K
 }
 
 export const getTree = (app: Application): Promise<ApplicationTree | null> => argo<ApplicationTree>(`${appPath(app)}/resource-tree?` + query({appNamespace: appNs(app)}));
+
+// The Application's events: the same list as Argo CD's Events tab.
+export const getEvents = (app: Application): Promise<EventList | null> => argo<EventList>(`${appPath(app)}/events?` + query({appNamespace: appNs(app)}));
+
+// The manifest Argo CD takes from Git for one resource (the "desired" side of
+// its diff), or null when Git has none. Needs the same permission as reading
+// the resource.
+export async function getTargetManifest(app: Application, ref: ResourceRef): Promise<KubeObject | null> {
+    const b = await argo<{items?: {targetState?: string}[]}>(
+        `${appPath(app)}/managed-resources?` +
+            query({
+                appNamespace: appNs(app),
+                namespace: ref.namespace || '',
+                name: ref.name,
+                version: ref.version || 'v1',
+                kind: ref.kind,
+                group: ref.group || ''
+            })
+    );
+    // Anything but a list (an empty body, or a sign-in page from a proxy) says
+    // nothing about Git, so it must not read as "Git has no manifest".
+    if (!b || !Array.isArray(b.items)) throw new Error("Argo CD didn't answer with the namespace's Git manifest.");
+    const item = b.items[0];
+    return item && item.targetState ? JSON.parse(item.targetState) : null;
+}
 
 export function runAction(app: Application, action: string, params?: ActionParams): Promise<unknown> {
     return argo(`${appPath(app)}/resource/actions/v2`, {

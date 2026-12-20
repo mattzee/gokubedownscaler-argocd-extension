@@ -5,6 +5,8 @@ import {defineConfig, devices} from '@playwright/test';
 // loaded through that version's concatenation framing. The end-to-end tests,
 // against a real Argo CD and downscalers, are in ../e2e.
 export default defineConfig({
+    // Builds the extension first, however the tests are started.
+    globalSetup: './global-setup.ts',
     testDir: '.',
     testMatch: '*.spec.ts',
     timeout: 15_000,

@@ -33,4 +33,4 @@ Parts marked "not built yet" are agreed designs that the code doesn't have yet.
 
 ## Where this came from
 
-The design was drawn in Claude Design in December 2026. The source of truth is Argo CD v3.5.9 (`ui/src/app`) and argo-ui at commit `c089d1d` (`src/styles/config.scss`, `theme.scss`). When Argo changes its look, check these files against the new release.
+The design was drawn in Claude Design and signed off on 20 December 2026. The source of truth is Argo CD v3.5.9 (`ui/src/app`) and argo-ui at commit `c089d1d` (`src/styles/config.scss`, `theme.scss`). When Argo changes its look, check these files against the new release.

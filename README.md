@@ -96,14 +96,27 @@ The tests come in three levels:
 | Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
 | End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
 
-`make test` runs unit and integration, the same as CI. The end-to-end run brings
-the e2e setup up, tests it and takes it down again. Add `HEADED=1` to watch the browser
-and `KEEP=1` to leave the e2e setup running. See [`e2e-setup/`](e2e-setup) for what it needs.
+Each level prepares what it needs before it runs, however you start it: from
+VS Code's Test Explorer, a terminal or make. You never build first by hand.
+
+| Level | Before it runs, it |
+| --- | --- |
+| Unit | needs nothing |
+| Integration | builds the extension and the test page; installs the React 16 and 19 test hosts the first time; `make test-actions` fetches the pinned argocd CLI into `.build/bin` the first time |
+| End to end | checks the e2e setup is up on Docker Desktop, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
+
+The end-to-end tests need the e2e setup running. Bring it up once with
+`make -C e2e-setup up DOWNSCALER_DIR=<your GoKubeDownscaler checkout>` (or, in VS Code,
+Terminal > Run Task > "e2e: bring up the setup"), then run the tests as often as you
+like. `make test-e2e` instead brings it up, tests it and takes it down again; add
+`HEADED=1` to watch the browser, `PWSLOWMO=2000` to slow each step to two seconds, and
+`KEEP=1` to leave the setup running. See [`e2e-setup/`](e2e-setup) for what it needs.
+
+`make test` runs unit and integration, the same as CI.
 
 ```bash
-(cd ui && npm ci && npm run test:integration:setup)   # once
+(cd ui && npm ci)                       # once
 (cd ui && npm run lint && npm run typecheck)
-make test-actions   # needs the argocd CLI (the version whose Lua sandbox you target) and optionally lua
 make render         # after editing actions/, regenerate examples/values-pause-actions.yaml
 make dist VERSION=v0.1.0
 ```
