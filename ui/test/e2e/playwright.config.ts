@@ -15,15 +15,16 @@ export default defineConfig({
     testMatch: '*.spec.ts',
     projects: [{name: 'e2e · needs the e2e setup'}],
     workers: 1,
-    reporter: [['list']],
-    outputDir: 'test-results',
+    reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
+    outputDir: '../../../reports/e2e-files',
     use: {
         ...devices['Desktop Chrome'],
         ignoreHTTPSErrors: true,
         headless: !headed,
         launchOptions: {slowMo: headed ? Number(process.env.PWSLOWMO || 400) : 0},
         viewport: {width: 1500, height: 950},
-        // Headless runs keep a trace and video when a test fails, to see what happened.
+        // Kept when a test fails, to see what happened. Headed runs only keep the screenshot.
+        screenshot: 'only-on-failure',
         trace: headed ? 'off' : 'retain-on-failure',
         video: headed ? 'off' : 'retain-on-failure'
     }

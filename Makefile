@@ -9,6 +9,9 @@
 #                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up
 #   make test-actions      only the Lua actions through `argocd admin settings resource-overrides`
 #
+#   make report          show the last test results in your browser, with screenshots of
+#                        what failed (make report-page saves them as one web page)
+#
 #   make render          regenerate examples/values-pause-actions.yaml from actions/
 #   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
 #   make dist-check      check the tarball, checksum and bundle that make dist produced
@@ -32,7 +35,10 @@ ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
 CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check
+.PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check report report-page
+
+# Shows the test results. npx downloads it the first time.
+ALLURE ?= npx --yes allure@3.34.1
 
 test: test-unit test-integration
 
@@ -48,6 +54,13 @@ test-e2e:
 test-actions: $(ARGOCD_CLI)
 	@ln -sf $(notdir $(ARGOCD_CLI)) $(BIN)/argocd
 	PATH="$(BIN):$$PATH" bash actions/test/run.sh
+
+# Every level saves its results in reports/.
+report:
+	$(ALLURE) open reports --host 127.0.0.1
+
+report-page:
+	$(ALLURE) awesome reports --single-file --output allure-report
 
 $(ARGOCD_CLI):
 	@mkdir -p $(BIN)

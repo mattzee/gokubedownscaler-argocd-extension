@@ -114,6 +114,16 @@ like. `make test-e2e` instead brings it up, tests it and takes it down again; ad
 
 `make test` runs unit and integration, the same as CI.
 
+`make report` shows the last results in your browser. When a browser test fails, you
+also get a screenshot and a trace of it (only the screenshot from an end-to-end test with
+`HEADED=1`).
+Open a trace with `npx playwright show-trace trace.zip` or on
+[trace.playwright.dev](https://trace.playwright.dev). The Lua action tests only print
+their results in the terminal.
+
+On GitHub, every run lists its tests on the summary page. The full report is attached
+there as `test-report`: download it and open `index.html`.
+
 ```bash
 (cd ui && npm ci)                       # once
 (cd ui && npm run lint && npm run typecheck)

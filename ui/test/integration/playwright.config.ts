@@ -12,10 +12,12 @@ export default defineConfig({
     timeout: 15_000,
     expect: {timeout: 5_000},
     fullyParallel: true,
-    reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}]],
-    outputDir: 'test-results',
+    reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}], ['junit', {outputFile: '../../../reports/integration.xml', includeProjectInTestName: true}]],
+    outputDir: '../../../reports/integration-files',
     use: {
         baseURL: 'http://127.0.0.1:5179',
+        // Kept when a test fails, to see what happened.
+        screenshot: 'only-on-failure',
         trace: 'retain-on-failure',
         timezoneId: 'UTC',
         locale: 'en-US'
