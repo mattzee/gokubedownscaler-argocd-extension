@@ -95,7 +95,7 @@ ready_pods() { # ns -> pods whose Ready condition is True
 pod_count() { k -n "$1" get pods --no-headers 2>/dev/null | grep -c . || true; }
 
 run_datatier() {
-  local app=pause-demo-fork want=14 n end # 5 pause pods + GoKubeDownscaler's sample data services: postgres, rabbitmq, elastic, mongodb, redis 2, sentinel 3
+  local app=pause-demo-fork want=12 n end # 5 pause pods + GoKubeDownscaler's sample data services, one pod each: postgres, rabbitmq, elastic, mongodb, redis, redis replication, redis sentinel
   echo "$app data tier"
   end=$((SECONDS + 900))
   while [ $SECONDS -lt $end ]; do n=$(ready_pods "$app"); [ "$n" -ge $want ] && break; sleep 10; done

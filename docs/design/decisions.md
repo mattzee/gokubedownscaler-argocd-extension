@@ -64,7 +64,7 @@ A longer-term audit trail will be a separate pull request. This could be a proxy
 
 ## Counts for services run by an operator
 
-When the downscaler pauses a kind defined in a DownscaleResource, it writes `downscaler/original-replicas` on the operator's own resource, not on the StatefulSet the operator runs. To show "0 of 3" for a paused Redis or RabbitMQ, the extension reads that resource, using the same Argo CD call it uses for Deployments. It does this only while the operator's workloads are at zero, so a running namespace makes no extra calls. It needs no list of operators: any owner of a StatefulSet that carries the annotation works.
+When the downscaler pauses a service, it records how many replicas it had in `downscaler/original-replicas`. For RabbitMQ that is on the operator's own resource. For Elasticsearch and Redis it is on the StatefulSets the operator runs. To show "0 of 3" for a paused service, the extension reads the operator's resource first, using the same Argo CD call it uses for Deployments, and uses the StatefulSet's count if there is none. It does this only while the operator's workloads are at zero, so a running namespace makes no extra calls. It needs no list of operators: any owner of a StatefulSet that carries the annotation works.
 
 ## Where the schedule is defined
 

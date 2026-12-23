@@ -6,5 +6,6 @@ includedResources:
   - rabbitmqclusters
   - elasticsearches
   - mongodbcommunities
+  - redis
   - redisreplications
   - redissentinels

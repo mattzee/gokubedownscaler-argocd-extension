@@ -67,14 +67,17 @@ spec:
         - .metadata.annotations["eck.k8s.elastic.co/pause-orchestration"]
         - .metadata.annotations["downscaler/original-replicas"]
     - group: redis.redis.opstreelabs.in
-      kind: RedisReplication
-      jsonPointers:
-        - /spec/clusterSize
+      kind: Redis
       jqPathExpressions:
+        - .metadata.annotations["redis.opstreelabs.in/skip-reconcile"]
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: redis.redis.opstreelabs.in
+      kind: RedisReplication
+      jqPathExpressions:
+        - .metadata.annotations["redisreplication.opstreelabs.in/skip-reconcile"]
         - .metadata.annotations["downscaler/original-replicas"]
     - group: redis.redis.opstreelabs.in
       kind: RedisSentinel
-      jsonPointers:
-        - /spec/clusterSize
       jqPathExpressions:
+        - .metadata.annotations["redissentinel.opstreelabs.in/skip-reconcile"]
         - .metadata.annotations["downscaler/original-replicas"]

@@ -31,9 +31,7 @@
 #   downscalers  stock GoKubeDownscaler (public chart and image) for the
 #                upstream demo, and the fork for the fork demo, built from
 #                DOWNSCALER_REPO at DOWNSCALER_REF (or DOWNSCALER_DIR). Each is
-#                limited to its own namespace, so both run side by side. With
-#                DATATIER=1 the fork first gets GoKubeDownscaler's example
-#                DownscaleResources (see downscale-resources)
+#                limited to its own namespace, so both run side by side
 #
 # Settings:
 #   ARGOCD=3.5|3.4          Argo CD version (3.4 ships React 16)
@@ -100,7 +98,7 @@ FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Ch
 
 .PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
-        smoke e2e test record status logs down purge downscale-resources
+        smoke e2e test record status logs down purge
 
 # The demos go in last, once the operators and both downscalers are healthy.
 up: tools context guard
@@ -303,24 +301,11 @@ FORK_VALUES := load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler
   $(if $(filter 1,$(DATATIER)),* load("$(HERE)/downscaler/fork-datatier.yaml")) \
   * {"constrainedNamespaces": ["pause-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
 
-fork-install: fork-image fork-chart $(if $(filter 1,$(DATATIER)),downscale-resources)
+fork-install: fork-image fork-chart
 	@$(call helm_adopt,rig-downscaler-fork,rig-downscaler-fork)
 	@$(call chart_app,downscaler-fork,$(REGISTRY_POD)/charts,go-kube-downscaler,$(FORK_CHART_VERSION),rig-downscaler-fork,rig-downscaler-fork,$(FORK_VALUES))
 	@$(call app_wait,downscaler-fork,60)
 	@echo "downscaler: fork $(FORK_TAG) from $(DOWNSCALER_DIR) scales pause-demo-fork"
-
-# With DATATIER=1 the fork scales the data services through GoKubeDownscaler's
-# example DownscaleResources and the ClusterRole for them. DownscaleResources are
-# cluster-wide, so they are applied with kubectl and not through the fork's chart:
-# GoKubeDownscaler's own e2e suite applies the same ones, and both can share them
-# in any order. The e2e setup never deletes them, as they may be in use.
-DSR_APPLY := $(KUBECTL) apply --server-side --field-manager=pause-e2e-setup
-downscale-resources: context
-	@$(DSR_APPLY) -f $(DOWNSCALER_DIR)/deployments/chart/crds >/dev/null
-	@helm template examples $(DOWNSCALER_DIR)/deployments/chart --show-only templates/downscaleresources.yaml \
-	  -f $(DOWNSCALER_DIR)/deployments/chart/examples/downscale-resources.yaml | $(DSR_APPLY) -f - >/dev/null
-	@$(DSR_APPLY) -f $(DOWNSCALER_DIR)/test/e2e/testdata/downscale-resources-rbac.yaml >/dev/null
-	@echo "downscale resources: $$($(KUBECTL) get downscaleresources -o name | sed 's#.*/##' | tr '\n' ' ')"
 
 # On macOS, caffeinate keeps the machine awake for the run: sleep pauses
 # Docker Desktop and fails every call in flight.
@@ -336,8 +321,9 @@ smoke: context
 HEADED ?=
 # Ready pods in the fork demo when it runs: the demo's own 5, plus the data
 # services from GoKubeDownscaler's sample namespace (RabbitMQ 1,
-# Elasticsearch 1, Redis 2, sentinels 3, Postgres 1, MongoDB 1).
-WANT_UP := $(if $(filter 1,$(DATATIER)),14,5)
+# Elasticsearch 1, Redis 1, RedisReplication 1, RedisSentinel 1, Postgres 1,
+# MongoDB 1).
+WANT_UP := $(if $(filter 1,$(DATATIER)),12,5)
 e2e: context
 	@cd $(ROOT)/ui && { [ -d node_modules/@playwright/test ] || { npm ci --no-audit --no-fund --silent && npx playwright install chromium; }; }
 	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e

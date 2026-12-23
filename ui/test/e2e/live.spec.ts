@@ -7,8 +7,8 @@ const ARGO = process.env.ARGO_URL || 'https://localhost';
 const APP = process.env.ARGO_APP_NAME || 'pause-demo-fork';
 const NS = process.env.PAUSE_NS || APP;
 const CTX = process.env.KUBE_CONTEXT || 'docker-desktop';
-// The demo's 5 pods plus the 9 data-service pods; the e2e setup's Makefile sets it.
-const WANT_UP = Number(process.env.WANT_UP || 14);
+// The demo's 5 pods plus the 7 data-service pods; the e2e setup's Makefile sets it.
+const WANT_UP = Number(process.env.WANT_UP || 12);
 
 type Check = {ok: boolean; [detail: string]: unknown};
 
