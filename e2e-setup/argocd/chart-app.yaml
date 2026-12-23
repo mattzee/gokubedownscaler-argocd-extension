@@ -1,0 +1,30 @@
+# One Helm chart installed by Argo CD in the platform project: an operator or a
+# downscaler. The Makefile sets the name, chart, version, release name,
+# namespace and values for each.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chart
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: ""
+    chart: ""
+    targetRevision: ""
+    helm:
+      releaseName: ""
+      valuesObject: {}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ""
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Some operator CRDs are larger than client-side apply allows.
+      - ServerSideApply=true

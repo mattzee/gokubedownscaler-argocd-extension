@@ -1,0 +1,13 @@
+# EXT=local: the bundle built from ui/ goes into a ConfigMap (the Makefile
+# creates it) and is mounted as a single file under /tmp/extensions. subPath
+# makes it a regular file: argocd-server skips symlinks, and a whole-ConfigMap
+# volume is made of symlinks. The file name matches ^extension(.*)\.js$.
+server:
+  volumes:
+    - name: parking-extension
+      configMap:
+        name: parking-extension
+  volumeMounts:
+    - name: parking-extension
+      mountPath: /tmp/extensions/resources/extension-parking.js/extensions-parking.js
+      subPath: extensions-parking.js

@@ -1,0 +1,17 @@
+# Opt the namespace in to pause. The optout demo sets this to false.
+enabled: true
+
+# downscaler/uptime. Always up by default, so what the smoke test sees depends
+# only on the actions it runs, not on the time of day.
+uptime: "Mon-Sun 00:00-24:00 UTC"
+
+# The data services only the fork scales (CloudNativePG, RabbitMQ, MongoDB,
+# Elasticsearch, Redis), taken from GoKubeDownscaler's sample namespace when
+# make demo builds the chart. Needs the operators: make -C e2e-setup operators.
+dataTier: false
+
+image: registry.k8s.io/pause:3.10
+
+# Which of the e2e setup's downscalers watches this namespace (upstream, fork or
+# none), shown as the pause-rig/downscaler label. The Makefile sets it.
+downscaler: ""

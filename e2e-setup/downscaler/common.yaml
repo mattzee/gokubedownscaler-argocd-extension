@@ -1,0 +1,10 @@
+# Values both downscalers share. Each one is limited to its own demo namespace
+# (constrainedNamespaces, set by the Makefile), so the two run side by side
+# without scaling the same workloads.
+extraArguments:
+  # Scan often, so pausing and resuming show within a minute.
+  - --interval=30s
+  # The downscaler leaves workloads alone for a grace period after they are
+  # created (15 minutes by default). The demos are created moments before
+  # they are tested, so skip it.
+  - --grace-period=0s

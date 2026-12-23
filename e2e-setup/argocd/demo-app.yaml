@@ -1,0 +1,80 @@
+# One demo namespace. The Makefile sets the name, destination namespace,
+# chart version and values for each demo (upstream, fork, optout).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: pause-demo
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: dev
+  source:
+    repoURL: host.docker.internal:5000/charts
+    chart: pause-demo
+    targetRevision: ""
+    helm:
+      valuesObject: {}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pause-demo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+  # The downscaler and the pause actions own these fields. Without this,
+  # self-heal would undo every pause and resume.
+  ignoreDifferences:
+    - group: ""
+      kind: Namespace
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/force-uptime"]
+        - .metadata.annotations["downscaler/force-downtime"]
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: apps
+      kind: StatefulSet
+      jsonPointers:
+        - /spec/replicas
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: postgresql.cnpg.io
+      kind: Cluster
+      jqPathExpressions:
+        - .metadata.annotations["cnpg.io/hibernation"]
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: rabbitmq.com
+      kind: RabbitmqCluster
+      jsonPointers:
+        - /spec/replicas
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: mongodbcommunity.mongodb.com
+      kind: MongoDBCommunity
+      jsonPointers:
+        - /spec/members
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: elasticsearch.k8s.elastic.co
+      kind: Elasticsearch
+      jqPathExpressions:
+        - .metadata.annotations["eck.k8s.elastic.co/pause-orchestration"]
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: redis.redis.opstreelabs.in
+      kind: RedisReplication
+      jsonPointers:
+        - /spec/clusterSize
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]
+    - group: redis.redis.opstreelabs.in
+      kind: RedisSentinel
+      jsonPointers:
+        - /spec/clusterSize
+      jqPathExpressions:
+        - .metadata.annotations["downscaler/original-replicas"]

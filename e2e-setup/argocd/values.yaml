@@ -1,0 +1,63 @@
+# argo-cd chart values for the e2e setup's Argo CD (release argocd, namespace
+# argocd). Layered with examples/values-pause-actions.yaml,
+# examples/values-rbac.yaml and one of extension-local.yaml or
+# extension-release.yaml, so the actions and RBAC run exactly as shipped.
+#
+# It serves https://localhost (port 443, the chart's self-signed certificate;
+# port 80 redirects), the same origin a browser uses for a real install.
+
+# Nobody signs in: anonymous users get role:namespace-pause, which the RBAC example
+# grants on the dev project. The smoke test and the browser both use the API
+# without credentials. Local only.
+configs:
+  params:
+    server.insecure: false
+  cm:
+    users.anonymous.enabled: "true"
+    # Scan-and-scale changes show up within seconds rather than the default 3m.
+    timeout.reconciliation: 30s
+  rbac:
+    policy.default: role:namespace-pause
+    # E2E setup only: pause users may also view everything read-only, so the
+    # operator and downscaler Applications show without signing in. Argo CD
+    # adds policy.*.csv keys to policy.csv, which stays the example's.
+    policy.rig.csv: |
+      g, role:namespace-pause, role:readonly
+  repositories:
+    # The e2e setup's registry, as pods reach it. Plain HTTP, no credentials.
+    rig-registry:
+      name: rig-registry
+      type: helm
+      url: host.docker.internal:5000/charts
+      enableOCI: "true"
+      insecureOCIForceHttp: "true"
+    # Stock GoKubeDownscaler's public chart.
+    rig-ghcr:
+      name: rig-ghcr
+      type: helm
+      url: ghcr.io/caas-team/charts
+      enableOCI: "true"
+
+# localhost:80 and :443.
+server:
+  service:
+    type: LoadBalancer
+    servicePortHttp: 80
+    servicePortHttps: 443
+
+# The repo-server's health check can take several seconds on a busy laptop
+# cluster (operators and databases starting). With the chart's 1s probe
+# timeout the kubelet keeps restarting it, and the demos never sync.
+repoServer:
+  livenessProbe:
+    timeoutSeconds: 10
+    failureThreshold: 6
+  readinessProbe:
+    timeoutSeconds: 10
+
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 0
