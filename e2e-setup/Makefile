@@ -193,7 +193,7 @@ else
 endif
 
 # The Argo CD CRDs are cluster-wide. Install them only if no other Argo CD owns them.
-EXT_RELEASE_URL := https://github.com/mattzee/argocd-extension-parking/releases/download/$(TAG)
+EXT_RELEASE_URL := https://github.com/mattzee/gokubedownscaler-argocd-extension/releases/download/$(TAG)
 argocd: context
 	helm repo add argo https://argoproj.github.io/argo-helm --force-update >/dev/null
 	@owner=$$($(KUBECTL) get crd applications.argoproj.io -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}' 2>/dev/null || true); \

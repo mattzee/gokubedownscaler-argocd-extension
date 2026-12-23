@@ -68,7 +68,7 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Argo action ids | park, start, clear | pause, resume, clear (RBAC action//Namespace/pause, /resume) | In code |
 | Opt-in annotation | environment-parking/enabled | namespace-pause/enabled; old key still read for one release | In code |
 | Colours | Argo exact (fail AA in places) | Accessible shades of the same hues (see design-system.md) | Agreed, not built yet |
-| Repo, registration id and extension name | Repo argocd-extension-parking, registration id environment-parking, extension name parking (installer and X-Argo-Extension header) | Unchanged for now. Planned: one breaking release that changes the registration id and renames the repo (for example argocd-extension-pause) | Later |
+| Repo, registration id and extension name | Repo argocd-extension-parking, registration id environment-parking, extension name parking (installer and X-Argo-Extension header) | Repo gokubedownscaler-argocd-extension. The registration id and extension name are unchanged for now. Planned: one breaking release that changes both | Repo done, the rest later |
 | Downscaler annotations | downscaler/force-uptime, force-downtime, uptime | unchanged (upstream API) | Keep |
 | Who paused it | none | Argo CD's own ResourceActionRan event (name + time, kept about 1h; also in its audit log). When: start of the force-downtime window, already written. Nothing new stored. Longer-term audit: a separate PR | Agreed, not built yet |
 | GoKubeDownscaler | (n/a) | No change. GoKubeDownscaler knows nothing about this extension, so it never mentions pause or parking. It stays on its own uptime and downtime terms | Keep |

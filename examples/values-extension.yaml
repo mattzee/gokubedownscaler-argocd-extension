@@ -20,6 +20,6 @@ server:
           - name: EXTENSION_VERSION
             value: v0.1.0
           - name: EXTENSION_URL
-            value: https://github.com/mattzee/argocd-extension-parking/releases/download/v0.1.0/extension.tar
+            value: https://github.com/mattzee/gokubedownscaler-argocd-extension/releases/download/v0.1.0/extension.tar
           - name: EXTENSION_CHECKSUM_URL
-            value: https://github.com/mattzee/argocd-extension-parking/releases/download/v0.1.0/extension_checksums.txt
+            value: https://github.com/mattzee/gokubedownscaler-argocd-extension/releases/download/v0.1.0/extension_checksums.txt

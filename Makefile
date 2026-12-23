@@ -1,4 +1,4 @@
-# argocd-extension-parking
+# gokubedownscaler-argocd-extension
 #
 # Tests, by level:
 #   make test-unit         unit: the ui code on its own (Vitest)
@@ -71,7 +71,7 @@ dist:
 	@test -d ui/node_modules || npm --prefix ui ci --no-audit --no-fund
 	npm --prefix ui run build --silent
 	rm -rf dist && mkdir -p dist/stage/$(dir $(ENTRY))
-	{ printf ';/* argocd-extension-parking %s */\n' "$(VERSION)"; cat $(BUNDLE); printf '\n;\n'; } > dist/stage/$(ENTRY)
+	{ printf ';/* gokubedownscaler-argocd-extension %s */\n' "$(VERSION)"; cat $(BUNDLE); printf '\n;\n'; } > dist/stage/$(ENTRY)
 	cd dist/stage && COPYFILE_DISABLE=1 tar $(TAR_REPRO) -cf ../extension.tar $(ENTRY)
 	cd dist && $(SHA256) extension.tar > extension_checksums.txt && rm -rf stage
 	@echo "dist/extension.tar ($(VERSION))"; cat dist/extension_checksums.txt

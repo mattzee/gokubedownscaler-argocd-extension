@@ -60,7 +60,7 @@ A longer-term audit trail will be a separate pull request. This could be a proxy
 
 ## Still open
 
-- The repo (`argocd-extension-parking`), the registration id in the code (`environment-parking`) and the extension name used by the installer and the `X-Argo-Extension` header (`parking`) keep their names for now. The plan is one breaking release that changes the registration id and renames the repo, for example to `argocd-extension-pause`.
+- The repo is now `gokubedownscaler-argocd-extension`, to match how the GoKubeDownscaler project names its parts. The registration id in the code (`environment-parking`) and the extension name used by the installer and the `X-Argo-Extension` header (`parking`) keep their names for now. The plan is to change both in one breaking release.
 
 ## Counts for services run by an operator
 

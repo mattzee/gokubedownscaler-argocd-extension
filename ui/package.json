@@ -1,7 +1,7 @@
 {
-  "name": "argocd-extension-parking",
+  "name": "gokubedownscaler-argocd-extension",
   "version": "0.2.0",
-  "description": "Argo CD UI extension for environment parking with GoKubeDownscaler",
+  "description": "Argo CD UI extension to pause and resume namespaces with GoKubeDownscaler",
   "private": true,
   "license": "Apache-2.0",
   "scripts": {

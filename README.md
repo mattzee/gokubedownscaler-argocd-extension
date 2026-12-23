@@ -1,8 +1,8 @@
-# argocd-extension-parking
+# gokubedownscaler-argocd-extension
 
 An Argo CD UI extension for pausing non-production namespaces: scaling a
 namespace's workloads down when nobody is using it, and resuming it on demand, with [GoKubeDownscaler](https://github.com/caas-team/GoKubeDownscaler)
-doing the scaling.
+doing the scaling. It is a separate project that works with GoKubeDownscaler, not a part of it.
 
 People see whether a namespace is running, paused, resuming or pausing, when it
 next changes, and can resume or pause it from the Application page. Every change
