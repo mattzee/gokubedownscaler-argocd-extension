@@ -1,0 +1,53 @@
+name: release
+
+# Push a tag to release: v1.2.3 is a release, v1.2.3-rc.1 (anything with a "-")
+# a pre-release. The tests run first; the tarball and checksum are attached to
+# the GitHub release that argocd-extension-installer downloads from.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yaml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # make dist builds ui/.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Build
+        run: make dist VERSION="$GITHUB_REF_NAME"
+
+      # The notes are the tag's section of CHANGELOG.md; a release candidate
+      # uses the section of the version it leads to (v0.2.0-rc.1: v0.2.0).
+      - name: Release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG%%-*}"
+          awk -v heading="## $version" '$0 == heading { f = 1; next } /^## / { f = 0 } f' CHANGELOG.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md ||
+            { echo "::error::CHANGELOG.md has no section '## $version'"; exit 1; }
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--title "$TAG" --notes-file release-notes.md --verify-tag)
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/extension.tar dist/extension_checksums.txt "${flags[@]}" --repo "$GITHUB_REPOSITORY"

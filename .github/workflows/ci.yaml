@@ -1,0 +1,71 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call: # the release runs the same checks first
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install Lua
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.1
+
+      # Fetches the argocd CLI at the Makefile's ARGOCD_CLI_VERSION, as on a laptop.
+      - name: "integration: Lua actions through the argocd CLI"
+        run: make test-actions
+
+      - name: utc() on fixed epochs
+        working-directory: actions/test # it reads ../Namespace/_window.lua
+        run: lua5.1 utc_test.lua
+
+      - name: Generated values are up to date
+        run: |
+          make render
+          git diff --exit-code -- examples/values-pause-actions.yaml ||
+            { echo "::error::run make render and commit examples/values-pause-actions.yaml"; exit 1; }
+
+      - name: ui — install
+        working-directory: ui
+        run: npm ci --no-audit --no-fund
+
+      - name: ui — lint
+        working-directory: ui
+        run: npm run lint
+
+      - name: ui — typecheck
+        working-directory: ui
+        run: npm run typecheck
+
+      - name: "unit: ui"
+        working-directory: ui
+        run: npm run test:unit
+
+      # The ui in a harness with a fake Argo CD API. The end-to-end tests need a
+      # real cluster (make test-e2e) and do not run in CI.
+      - name: "integration: ui on React 16 and 19, mocked Argo CD"
+        working-directory: ui
+        env:
+          CI: "1"
+        run: |
+          npm run test:integration:setup
+          npx playwright install --with-deps chromium
+          npm run test:integration
+
+      - name: Tarball and bundle
+        run: |
+          make dist VERSION=ci
+          make dist-check
