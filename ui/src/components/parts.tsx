@@ -1,0 +1,94 @@
+import * as React from 'react';
+import type {Notice} from '../state/usePause';
+import {C} from './theme';
+
+// Argo's system font stack, for the flyout and app view. No webfont is
+// fetched: in an air-gapped cluster that request fails and trips
+// argocd-server's CSP. The status-panel item inherits Argo's font instead.
+export const FONT = "Heebo,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+
+type InteractiveProps = Pick<React.HTMLAttributes<HTMLElement>, 'onClick' | 'role' | 'tabIndex' | 'onKeyDown' | 'aria-checked' | 'aria-pressed' | 'aria-disabled'>;
+
+// Accessibility props for a div or span acting as a control: a role, keyboard
+// focus, and Enter/Space activation, so the flow isn't mouse-only. Pass role
+// "radio" with `selected` for the duration pills, "button" otherwise. With no
+// handler the control is marked disabled.
+export function interactive(onClick: ((ev: React.SyntheticEvent) => void) | null | undefined, opts?: {role?: string; selected?: boolean}): InteractiveProps {
+    opts = opts || {};
+    if (!onClick) return {'aria-disabled': true};
+    const role = opts.role || 'button';
+    const props: InteractiveProps = {
+        onClick,
+        role,
+        tabIndex: 0,
+        onKeyDown: ev => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+                ev.preventDefault();
+                onClick(ev);
+            }
+        }
+    };
+    if (role === 'radio') props['aria-checked'] = !!opts.selected;
+    else if (opts.selected !== undefined) props['aria-pressed'] = !!opts.selected;
+    return props;
+}
+
+// The theme and spinner styles. Kept under its old name for index.tsx.
+export {ensureStyles as ensureSpinKeyframes} from './theme';
+
+// Phase glyphs are Argo's own Font Awesome (6, where the bare `fa` prefix
+// renders the solid style), so they carry the same weight and baseline as the
+// sibling panels' heart and check.
+export function glyph(cls: string, color: string, extraStyle?: React.CSSProperties): React.ReactElement {
+    return <i className={'fa ' + cls} aria-hidden='true' style={Object.assign({color: color}, extraStyle || null)} />;
+}
+
+const NOTICE_COLORS: Record<string, string> = {busy: C.label, ok: C.success, warn: C.running, err: C.failed};
+
+// The feedback banner after an action, shared by the flyout and the app view.
+// "Written, not yet scaled" on success, an explanation on a no-op. Argo's box
+// colours with a status-coloured edge, so it fits both themes.
+export function NoticeBanner({notice}: {notice: Notice | null}) {
+    if (!notice) return null;
+    const edge = NOTICE_COLORS[notice.kind] || NOTICE_COLORS.busy;
+    return (
+        <div
+            role='status'
+            style={{
+                background: C['bg-2'],
+                color: C['text-1'],
+                border: '1px solid ' + C.border,
+                borderLeft: '3px solid ' + edge,
+                borderRadius: '4px',
+                padding: '12px 14px',
+                fontSize: '13px',
+                lineHeight: 1.5
+            }}>
+            {notice.text}
+        </div>
+    );
+}
+
+// The PAUSE label: a copy of Argo's own sectionLabel() inline style
+// (application-status-panel.tsx): 12px / 600 / gray-6 / min-height 18px. One
+// definition, so the loaded, loading and error states can never disagree.
+export function PanelLabel() {
+    return (
+        <label
+            style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                fontSize: '12px',
+                fontWeight: 600,
+                color: 'rgb(109,127,139)',
+                minHeight: '18px'
+            }}>
+            PAUSE
+            <span style={{marginLeft: '5px'}}>
+                <span style={{fontSize: 'smaller'}}>
+                    <i className='fa fa-question-circle help-tip' />
+                </span>
+            </span>
+        </label>
+    );
+}

@@ -1,0 +1,39 @@
+{
+  "name": "gokubedownscaler-argocd-extension",
+  "version": "0.2.0",
+  "description": "Argo CD UI extension to pause and resume namespaces with GoKubeDownscaler",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "webpack --mode production",
+    "build:dev": "webpack --mode development",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check \"{src,test}/**/*.{ts,tsx}\" \"test/integration/host/*.js\"",
+    "format": "prettier --write \"{src,test}/**/*.{ts,tsx}\" \"test/integration/host/*.js\"",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "vitest run",
+    "test:unit:watch": "vitest",
+    "test:integration:setup": "npm ci --prefix test/integration/host/react16 && npm ci --prefix test/integration/host/react19",
+    "test:integration:build": "npm run build && webpack --config test/integration/host/webpack.config.js",
+    "test:integration": "playwright test -c test/integration/playwright.config.ts",
+    "test:e2e": "playwright test -c test/e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^18.3.12",
+    "eslint": "^10.11.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.0.0",
+    "http-server": "14.1.1",
+    "moment": "2.31.0",
+    "prettier": "^3.3.3",
+    "ts-loader": "^9.6.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.70.1",
+    "vitest": "^5.0.2",
+    "webpack": "^5.96.1",
+    "webpack-cli": "^7.2.3"
+  }
+}
