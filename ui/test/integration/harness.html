@@ -1,0 +1,21 @@
+<!doctype html>
+<!--
+  Harness page for the e2e specs. ?react=16|19 picks the host (Argo CD 3.4 or
+  3.5 globals); ?framing=raw|try picks how the built bundle is loaded. See
+  host/harness-core.js.
+-->
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>Pause extension harness</title>
+    </head>
+    <body>
+        <div id="root"></div>
+        <script>
+            const react = new URLSearchParams(location.search).get('react') === '16' ? '16' : '19';
+            const host = document.createElement('script');
+            host.src = 'host/dist/host-react' + react + '.js';
+            document.body.appendChild(host);
+        </script>
+    </body>
+</html>

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: enabled-false
+  annotations:
+    namespace-pause/enabled: "false"
+    downscaler/uptime: "Mon-Fri 07:00-19:00 Pacific/Auckland"

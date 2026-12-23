@@ -1,0 +1,9 @@
+{
+  "name": "parking-harness-react19",
+  "private": true,
+  "description": "React as Argo CD 3.5.2 ships it, for the e2e harness host.",
+  "dependencies": {
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  }
+}
