@@ -1,0 +1,88 @@
+# gokubedownscaler-argocd-extension
+#
+# Tests, by level:
+#   make test-unit         unit: the ui code on its own (Vitest)
+#   make test-integration  integration: the ui against a fake Argo CD API on React 16
+#                          and 19 (Playwright), and the Lua actions through the argocd CLI
+#   make test              both of the above; what CI runs
+#   make test-e2e          end to end: real Argo CD and downscalers on Docker Desktop
+#                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up
+#   make test-actions      only the Lua actions through `argocd admin settings resource-overrides`
+#
+#   make render          regenerate examples/values-pause-actions.yaml from actions/
+#   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
+#   make dist-check      check the tarball, checksum and bundle that make dist produced
+#
+# The extension itself is built and tested in ui/ (see ui/package.json).
+
+VERSION ?= dev
+BUNDLE  := ui/dist/resources/extension-parking.js/extensions-parking.js
+# argocd-extension-installer unpacks resources/ into argocd-server's extensions
+# directory; argocd-server serves files named ^extension(.*)\.js$.
+ENTRY   := resources/extension-parking.js/extensions-parking.js
+MAX_BUNDLE_BYTES := 61440
+
+# The argocd CLI the Lua action tests run through. Its version must match the
+# Lua sandbox of the Argo CD the actions run in. Fetched into .build/bin the
+# first time it is needed, so a fresh clone needs nothing installed; CI uses the
+# same version.
+ARGOCD_CLI_VERSION ?= v3.5.2
+BIN        := $(CURDIR)/.build/bin
+ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
+CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
+CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
+
+.PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check
+
+test: test-unit test-integration
+
+test-unit:
+	npm --prefix ui run test:unit
+
+test-integration: test-actions
+	npm --prefix ui run test:integration
+
+test-e2e:
+	$(MAKE) -C e2e-setup test
+
+test-actions: $(ARGOCD_CLI)
+	@ln -sf $(notdir $(ARGOCD_CLI)) $(BIN)/argocd
+	PATH="$(BIN):$$PATH" bash actions/test/run.sh
+
+$(ARGOCD_CLI):
+	@mkdir -p $(BIN)
+	@echo "fetching argocd $(ARGOCD_CLI_VERSION) ($(CLI_OS)-$(CLI_ARCH)) into .build/bin"
+	@curl -sSfL -o $@.tmp "https://github.com/argoproj/argo-cd/releases/download/$(ARGOCD_CLI_VERSION)/argocd-$(CLI_OS)-$(CLI_ARCH)"
+	@chmod +x $@.tmp && mv $@.tmp $@
+
+render:
+	bash actions/render.sh
+
+# GNU tar (CI) writes a byte-for-byte reproducible archive; BSD tar (macOS) just
+# writes a valid one.
+TAR_REPRO := $(shell tar --version 2>/dev/null | grep -q GNU && echo --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0)
+SHA256    := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo shasum -a 256)
+
+# extension.tar + extension_checksums.txt, the names other Argo CD extensions
+# release under. The tarball holds exactly one entry, the built bundle, framed
+# with a leading and trailing ";": Argo CD 3.3-3.4 join extension files raw, so
+# the framing keeps ours from running into the file before or after it.
+dist:
+	@test -d ui/node_modules || npm --prefix ui ci --no-audit --no-fund
+	npm --prefix ui run build --silent
+	rm -rf dist && mkdir -p dist/stage/$(dir $(ENTRY))
+	{ printf ';/* gokubedownscaler-argocd-extension %s */\n' "$(VERSION)"; cat $(BUNDLE); printf '\n;\n'; } > dist/stage/$(ENTRY)
+	cd dist/stage && COPYFILE_DISABLE=1 tar $(TAR_REPRO) -cf ../extension.tar $(ENTRY)
+	cd dist && $(SHA256) extension.tar > extension_checksums.txt && rm -rf stage
+	@echo "dist/extension.tar ($(VERSION))"; cat dist/extension_checksums.txt
+
+# What CI checks after make dist.
+dist-check:
+	@entries=$$(tar -tf dist/extension.tar); \
+	  [ "$$entries" = "$(ENTRY)" ] || { echo "dist-check: the tarball must hold only $(ENTRY), got:"; echo "$$entries"; exit 1; }
+	@cd dist && $(SHA256) -c extension_checksums.txt >/dev/null || { echo "dist-check: checksum does not match"; exit 1; }
+	@size=$$(wc -c < $(BUNDLE) | tr -d ' '); \
+	  [ "$$size" -lt $(MAX_BUNDLE_BYTES) ] || { echo "dist-check: bundle is $$size bytes, over $(MAX_BUNDLE_BYTES)"; exit 1; }
+	@! grep -q 'jsx-runtime' $(BUNDLE) || { echo "dist-check: the bundle references jsx-runtime"; exit 1; }
+	@cd ui && npx webpack --mode production --json 2>/dev/null | node scripts/check-externals.mjs
+	@echo "dist-check: one entry, checksum ok, $$(wc -c < $(BUNDLE) | tr -d ' ') bytes, no jsx-runtime, React external"
