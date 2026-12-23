@@ -18,7 +18,7 @@ export default defineConfig({
     testMatch: '*.spec.ts',
     projects: [{name: 'e2e · needs the e2e setup'}],
     workers: 1,
-    reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
+    reporter: [['list'], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
     outputDir: '../../../reports/e2e-files',
     use: {
         ...devices['Desktop Chrome'],

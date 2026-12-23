@@ -9,7 +9,9 @@
 #                  slows each step down so you can watch (PWSLOWMO=ms, default 400)
 #   make test      the whole cycle: up, smoke, e2e, then down even if a test
 #                  fails. KEEP=1 leaves the e2e setup running afterwards
-#   make status | logs | down
+#   make clean     remove the demos and both downscalers, but keep Argo CD and the operators
+#   make down      the same, and remove Argo CD too
+#   make status | logs
 #   make purge     remove everything the e2e setup installed, delete-first, and print
 #                  an inventory proving the cluster is clean of it
 #
@@ -98,7 +100,7 @@ FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Ch
 
 .PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
-        smoke e2e test record status logs down purge
+        smoke e2e test record status logs clean down purge
 
 # The demos go in last, once the operators and both downscalers are healthy.
 up: tools context guard
@@ -356,16 +358,21 @@ WHICH ?= fork
 logs: context
 	$(KUBECTL) -n rig-downscaler-$(WHICH) logs -l application=rig-downscaler-$(WHICH)-go-kube-downscaler --tail=100
 
-# Removes what the e2e setup installed. Leaves the argocd namespace (other things may
-# live there), the registry container, the data-tier operators (never the
-# e2e setup's to remove) and the Argo CD CRDs.
-down: context
-	-for d in $(DEMOS); do $(KUBECTL) -n $(ARGO_NS) delete application pause-demo-$$d --wait --timeout=180s; done
-	-for d in $(DEMOS); do $(KUBECTL) delete namespace pause-demo-$$d --wait --timeout=300s; done
-	-for a in downscaler-upstream downscaler-fork; do $(KUBECTL) -n $(ARGO_NS) delete application $$a --wait --timeout=180s; done
+# Removes the demos and both downscalers. Keeps Argo CD and the operators, so
+# the next up is quicker. The Applications go before the namespaces: the
+# downscalers have roles in the demo namespaces, and Argo CD would keep trying to
+# put those back.
+clean: context
+	$(KUBECTL) -n $(ARGO_NS) delete application $(DEMOS:%=pause-demo-%) downscaler-upstream downscaler-fork --ignore-not-found --timeout=300s
+	$(KUBECTL) delete namespace $(DEMOS:%=pause-demo-%) rig-downscaler-upstream rig-downscaler-fork --ignore-not-found --timeout=300s
+	@echo "clean: removed the demos and both downscalers, kept Argo CD and the operators"
+
+# Removes what the e2e setup installed, Argo CD included. Leaves the argocd namespace
+# (other things may live there), the registry container, the data-tier operators
+# (never the e2e setup's to remove) and the Argo CD CRDs.
+down: clean
 	-$(KUBECTL) -n $(ARGO_NS) delete appproject dev platform --ignore-not-found
 	-$(HELM) uninstall $(ARGO_RELEASE) -n $(ARGO_NS) --wait
-	-$(KUBECTL) delete namespace rig-downscaler-upstream rig-downscaler-fork --wait --timeout=300s
 
 # Everything the e2e setup installed, gone: Argo CD, the operators, both downscalers,
 # the demos, their namespaces, CRDs, webhooks, cluster roles and bindings, the

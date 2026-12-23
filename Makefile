@@ -8,6 +8,11 @@
 #   make test-e2e          end to end: real Argo CD and downscalers on Docker Desktop
 #                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up,
 #                          VIDEO=1 to record videos in reports/e2e-files/
+#   make test-e2e-up       only bring up the setup for it, and leave it running
+#   make test-e2e-watch    only the browser test, on a setup that is already up: opens the
+#                          browser so you can watch, and records a video
+#   make test-e2e-clean    remove the demos and both downscalers afterwards, but keep
+#                          Argo CD and the operators
 #   make test-actions      only the Lua actions through `argocd admin settings resource-overrides`
 #
 #   make report          show the last test results in your browser, with screenshots of
@@ -36,7 +41,7 @@ ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
 CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: test test-unit test-integration test-e2e test-actions render dist dist-check report report-page
+.PHONY: test test-unit test-integration test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page
 
 # Shows the test results. npx downloads it the first time.
 ALLURE ?= npx --yes allure@3.34.1
@@ -51,6 +56,15 @@ test-integration: test-actions
 
 test-e2e:
 	$(MAKE) -C e2e-setup test
+
+test-e2e-up:
+	$(MAKE) -C e2e-setup up
+
+test-e2e-watch:
+	$(MAKE) -C e2e-setup e2e HEADED=1 VIDEO=1
+
+test-e2e-clean:
+	$(MAKE) -C e2e-setup clean
 
 test-actions: $(ARGOCD_CLI)
 	@ln -sf $(notdir $(ARGOCD_CLI)) $(BIN)/argocd

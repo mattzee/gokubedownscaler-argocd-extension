@@ -34,6 +34,16 @@ k() { kubectl --context "$KCTX" "$@"; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
+# Ctrl-C: stop both demos, and take off any pause this run set.
+stop() {
+  trap '' INT TERM
+  echo; echo "smoke: stopping, and taking off any pause this run set"
+  for job in $(jobs -p); do kill -- "-$job" 2>/dev/null; done
+  for d in upstream fork; do k annotate namespace "pause-demo-$d" downscaler/force-downtime- downscaler/force-uptime- >/dev/null; done
+  echo "smoke: done, the services start again within a minute or so"
+  exit 130
+}
+
 ok()  { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n       %s\n' "$1" "$2"; }
 
@@ -177,8 +187,11 @@ echo "smoke: the upstream and fork demos side by side (about 6 minutes), then th
 echo "opt-out refusal$([ "$DATATIER" = 1 ] && echo ", then the fork's data tier (10 to 20 minutes more)"). Results print as they happen."
 echo
 live "[argo]    " served check_served
+trap stop INT TERM
+set -m # gives each demo its own process group, so stop can end all of it
 live "[upstream]" upstream run_demo upstream &
 live "[fork]    " fork run_demo fork &
+set +m
 wait
 live "[optout]  " optout check_optout
 : > "$tmp/datatier"

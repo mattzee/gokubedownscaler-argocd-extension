@@ -105,12 +105,22 @@ VS Code's Test Explorer, a terminal or make. You never build first by hand.
 | Integration | builds the extension and the test page; installs the React 16 and 19 test hosts the first time; `make test-actions` fetches the pinned argocd CLI into `.build/bin` the first time |
 | End to end | checks the e2e setup is up on Docker Desktop, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
 
-The end-to-end tests need the e2e setup running. Bring it up once with
-`make -C e2e-setup up DOWNSCALER_DIR=<your GoKubeDownscaler checkout>` (or, in VS Code,
-Terminal > Run Task > "e2e: bring up the setup"), then run the tests as often as you
-like. `make test-e2e` instead brings it up, tests it and takes it down again; add
-`HEADED=1` to watch the browser, `PWSLOWMO=2000` to slow each step to two seconds, and
-`KEEP=1` to leave the setup running. See [`e2e-setup/`](e2e-setup) for what it needs.
+The end-to-end tests need the e2e setup running, which takes about 6 minutes to bring up:
+
+```bash
+make test-e2e-up      # bring up the setup, once
+make test-e2e-watch   # run the browser test, with the browser open and a video recorded
+make test-e2e-clean   # remove the demos and both downscalers when you have finished
+```
+
+Copy `e2e-setup/.env.example` to `e2e-setup/.env` first, to say which GoKubeDownscaler to
+build. You can stop a test with Ctrl-C: it takes off the pause it set, but leaves the setup
+running.
+
+`make test-e2e` does it all: it brings the setup up, runs a longer check and the browser
+test, and then removes everything again, Argo CD included. Add `HEADED=1` to watch the
+browser, `PWSLOWMO=2000` to slow each step to two seconds, and `KEEP=1` to leave the setup
+running. See [`e2e-setup/`](e2e-setup) for what it needs.
 
 `make test` runs unit and integration, the same as CI.
 
@@ -121,8 +131,8 @@ Open a trace with `npx playwright show-trace trace.zip` or on
 [trace.playwright.dev](https://trace.playwright.dev). The Lua action tests only print
 their results in the terminal.
 
-To record a video of the end-to-end tests, for a presentation for example, add `VIDEO=1`
-to `make test-e2e`. The videos are in `reports/e2e-files/`. The next run replaces them,
+`make test-e2e-watch` records a video, for a presentation for example. With `make test-e2e`,
+add `VIDEO=1`. The videos are in `reports/e2e-files/`. The next run replaces them,
 so copy the ones you want to keep.
 
 On GitHub, every run lists its tests on the summary page. The full report is attached
