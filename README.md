@@ -1,0 +1,141 @@
+# gokubedownscaler-argocd-extension
+
+An Argo CD UI extension for pausing non-production namespaces: scaling a
+namespace's workloads down when nobody is using it, and resuming it on demand, with [GoKubeDownscaler](https://github.com/caas-team/GoKubeDownscaler)
+doing the scaling. It is a separate project that works with GoKubeDownscaler, not a part of it.
+
+People see whether a namespace is running, paused, resuming or pausing, when it
+next changes, and can resume or pause it from the Application page. Every change
+goes through Argo CD resource actions, so Argo CD RBAC decides who may do it and
+each change is recorded as an event on the Application.
+
+## How it works
+
+Pause is driven by annotations on the Namespace, which
+GoKubeDownscaler reads:
+
+| Annotation | Meaning |
+| --- | --- |
+| `namespace-pause/enabled: "true"` | Show pause for this namespace and allow the actions. The old name, `environment-parking/enabled`, is still read for one release |
+| `downscaler/uptime` | The schedule, e.g. `Mon-Fri 07:00-19:00 Europe/London` |
+| `downscaler/force-uptime` | Keep it up until a time (set by **Resume**) |
+| `downscaler/force-downtime` | Keep it down until a time (set by **Pause**) |
+
+The extension has no backend. It reads the Namespace, workloads and pods
+through Argo CD's API and writes through three resource actions on the
+Namespace, defined in Lua:
+
+| Action | Effect |
+| --- | --- |
+| `resume` | Sets `force-uptime` to now until a preset (1h, 2h, 4h, 8h) or a time up to 26h ahead, and removes `force-downtime` |
+| `pause` | Sets `force-downtime` to now until a preset or a time up to 14 days ahead, and removes `force-uptime` |
+| `clear` | Removes both, handing the namespace back to its schedule |
+
+Windows are absolute UTC timespans, so they end on their own: an expired window
+counts as unset and the schedule applies again.
+
+In the UI it adds:
+
+- a **Pause** item in the Application status panel, with a flyout to resume,
+  pause or hand back to the schedule;
+- a **Pause** view on the Application.
+
+The repository name, the extension's registration id and its
+`X-Argo-Extension: parking` header keep the old name for now.
+
+## Compatibility
+
+| Extension | Argo CD | GoKubeDownscaler |
+| --- | --- | --- |
+| v0.1.x | 3.5 (tested); 3.x expected | a build that treats expired force windows as unset |
+
+## Requirements
+
+- Argo CD 3.x with UI extensions enabled; built and tested against 3.5.
+- GoKubeDownscaler watching the namespace, with the workload kinds it runs in
+  `includedResources`. It must treat an expired absolute force window as unset;
+  that change is proposed upstream, so until it is released use a build that
+  includes it.
+- The Namespace declared in the Application, so it is part of the resource tree
+  that resource actions act on. Give it
+  `argocd.argoproj.io/sync-options: Prune=false,Delete=false` so removing it from
+  Git never deletes the namespace.
+
+## Install
+
+With the [argo-cd Helm chart](https://github.com/argoproj/argo-helm/tree/main/charts/argo-cd),
+layer these onto your values:
+
+1. [`examples/values-extension.yaml`](examples/values-extension.yaml): the
+   chart's extension installer downloads a release tarball and checks its
+   checksum (`extension.tar`, `extension_checksums.txt`).
+2. [`examples/values-pause-actions.yaml`](examples/values-pause-actions.yaml):
+   the `resume`, `pause` and `clear` actions, generated from [`actions/`](actions).
+3. [`examples/values-rbac.yaml`](examples/values-rbac.yaml): who may run them.
+
+Then annotate a namespace:
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: my-env
+  annotations:
+    namespace-pause/enabled: "true"
+    downscaler/uptime: "Mon-Fri 07:00-19:00 Europe/London"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+```
+
+## Development
+
+The tests come in three levels:
+
+| Level | What it tests | Where | Run it |
+| --- | --- | --- | --- |
+| Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
+| Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
+| End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
+
+Each level prepares what it needs before it runs, however you start it: from
+VS Code's Test Explorer, a terminal or make. You never build first by hand.
+
+| Level | Before it runs, it |
+| --- | --- |
+| Unit | needs nothing |
+| Integration | builds the extension and the test page; installs the React 16 and 19 test hosts the first time; `make test-actions` fetches the pinned argocd CLI into `.build/bin` the first time |
+| End to end | checks the e2e setup is up on Docker Desktop, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
+
+The end-to-end tests need the e2e setup running. Bring it up once with
+`make -C e2e-setup up DOWNSCALER_DIR=<your GoKubeDownscaler checkout>` (or, in VS Code,
+Terminal > Run Task > "e2e: bring up the setup"), then run the tests as often as you
+like. `make test-e2e` instead brings it up, tests it and takes it down again; add
+`HEADED=1` to watch the browser, `PWSLOWMO=2000` to slow each step to two seconds, and
+`KEEP=1` to leave the setup running. See [`e2e-setup/`](e2e-setup) for what it needs.
+
+`make test` runs unit and integration, the same as CI.
+
+```bash
+(cd ui && npm ci)                       # once
+(cd ui && npm run lint && npm run typecheck)
+make render         # after editing actions/, regenerate examples/values-pause-actions.yaml
+make dist VERSION=v0.1.0
+```
+
+- [`ui/`](ui): the extension, in TypeScript and React, built with webpack and
+  using the React that Argo CD provides.
+- [`actions/`](actions): the Lua actions and their offline tests.
+- [`e2e-setup/`](e2e-setup): installs GoKubeDownscaler through Argo CD on a local
+  docker-desktop cluster from a published chart, to try the extension against a
+  real downscaler.
+
+## Releasing
+
+Push a tag: `v0.1.0` for a release, `v0.1.0-rc.1` for a pre-release. The
+release workflow runs the same checks as CI, builds `extension.tar` (the
+`ui/` bundle as its only entry, `resources/extension-parking.js/extensions-parking.js`,
+stamped with the version) and
+`extension_checksums.txt`, and attaches both to the GitHub release.
+
+## License
+
+[Apache License 2.0](LICENSE)
