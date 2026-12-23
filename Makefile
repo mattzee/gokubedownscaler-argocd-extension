@@ -6,7 +6,8 @@
 #                          and 19 (Playwright), and the Lua actions through the argocd CLI
 #   make test              both of the above; what CI runs
 #   make test-e2e          end to end: real Argo CD and downscalers on Docker Desktop
-#                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up
+#                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up,
+#                          VIDEO=1 to record videos in reports/e2e-files/
 #   make test-actions      only the Lua actions through `argocd admin settings resource-overrides`
 #
 #   make report          show the last test results in your browser, with screenshots of

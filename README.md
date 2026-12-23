@@ -121,6 +121,10 @@ Open a trace with `npx playwright show-trace trace.zip` or on
 [trace.playwright.dev](https://trace.playwright.dev). The Lua action tests only print
 their results in the terminal.
 
+To record a video of the end-to-end tests, for a presentation for example, add `VIDEO=1`
+to `make test-e2e`. The videos are in `reports/e2e-files/`. The next run replaces them,
+so copy the ones you want to keep.
+
 On GitHub, every run lists its tests on the summary page. The full report is attached
 there as `test-report`: download it and open `index.html`.
 
