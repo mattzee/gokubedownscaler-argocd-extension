@@ -120,7 +120,8 @@ running.
 The tests use Docker Desktop's cluster. To use a [kind](https://kind.sigs.k8s.io) cluster
 instead, set `KUBE_CONTEXT` in `e2e-setup/.env`, for example `KUBE_CONTEXT=kind-pause`.
 Argo CD is then on <https://localhost:8443> rather than <https://localhost>. The cluster needs
-at least two worker nodes, as in [`.github/kind/e2e-cluster.yaml`](.github/kind/e2e-cluster.yaml).
+at least two worker nodes; [`.github/kind/e2e-cluster.yaml`](.github/kind/e2e-cluster.yaml)
+is the one GitHub uses.
 
 `make test-e2e` does it all: it brings the setup up, runs a longer check and the browser
 test, and then removes everything again, Argo CD included. Add `HEADED=1` to watch the
@@ -142,6 +143,11 @@ so copy the ones you want to keep.
 
 On GitHub, every run lists its tests on the summary page. The full report is attached
 there as `test-report`: download it and open `index.html`.
+
+The browser test also runs on GitHub, on a new kind cluster, when a pull request changes
+something it covers. Its report is attached as `test-report-e2e`. The workflow builds
+GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
+in [`.github/workflows/e2e.yaml`](.github/workflows/e2e.yaml).
 
 ```bash
 (cd ui && npm ci)                       # once
