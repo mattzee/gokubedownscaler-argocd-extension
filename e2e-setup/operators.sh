@@ -72,6 +72,12 @@ install() {
   local current
   current=$(kubectl config current-context 2>/dev/null)
   [ "$current" = "$KUBE_CONTEXT" ] || { echo "operators: the current kube context is $current; switch to $KUBE_CONTEXT first (kubectl config use-context $KUBE_CONTEXT)"; return 1; }
+  # The RabbitMQ operator needs cert-manager, which that setup leaves out.
+  if ! k get crd certificates.cert-manager.io >/dev/null 2>&1; then
+    echo "operators: installing cert-manager"
+    helm --kube-context "$KUBE_CONTEXT" upgrade --install cert-manager cert-manager --repo https://charts.jetstack.io \
+      --version v1.21.3 -n cert-manager --create-namespace --set crds.enabled=true --wait --timeout 5m >/dev/null || return 1
+  fi
   echo "operators: installing through GoKubeDownscaler's setup in $dir"
   (cd "$dir" && E2E_SETUP_ONLY=operators E2E_LOG_FILE="$dir/test/e2e/operators-setup.log" \
     go test -tags e2e -count=1 -timeout 30m ./test/e2e/) || return 1
