@@ -13,10 +13,10 @@
 # for an operator or a sync to restart.
 set -uo pipefail
 
-KCTX=${KCTX:-docker-desktop}
+KUBE_CONTEXT=${KUBE_CONTEXT:?run this with make -C e2e-setup}
 ARGO_NS=${ARGO_NS:-argocd}
 HERE=$(cd "$(dirname "$0")" && pwd)
-k() { kubectl --context "$KCTX" "$@"; }
+k() { kubectl --context "$KUBE_CONTEXT" "$@"; }
 step() { printf '\n%s\n' "$*"; }
 
 DEMO_NS="pause-demo-upstream pause-demo-fork pause-demo-optout"
@@ -70,7 +70,7 @@ if have_argo; then
   done
 fi
 for rel in rig-downscaler-upstream rig-downscaler-fork; do
-  helm --kube-context "$KCTX" -n "$rel" uninstall "$rel" --wait >/dev/null 2>&1 && echo "   helm release $rel"
+  helm --kube-context "$KUBE_CONTEXT" -n "$rel" uninstall "$rel" --wait >/dev/null 2>&1 && echo "   helm release $rel"
 done
 k delete namespace $DOWNSCALER_NS $DEMO_NS --ignore-not-found --wait --timeout=600s 2>/dev/null | sed 's/^/   /'
 
@@ -79,7 +79,7 @@ if have_argo; then
   for a in $(k -n "$ARGO_NS" get applications -o name 2>/dev/null); do delete_app "${a#*/}"; done
   k -n "$ARGO_NS" delete appproject dev platform --ignore-not-found 2>/dev/null | sed 's/^/   /'
 fi
-helm --kube-context "$KCTX" -n "$ARGO_NS" uninstall argocd --wait >/dev/null 2>&1 && echo "   helm release argocd"
+helm --kube-context "$KUBE_CONTEXT" -n "$ARGO_NS" uninstall argocd --wait >/dev/null 2>&1 && echo "   helm release argocd"
 k delete namespace "$ARGO_NS" --ignore-not-found --wait --timeout=300s 2>/dev/null | sed 's/^/   /'
 
 step "5. cluster-wide leftovers: CRDs, webhooks, cluster roles and bindings"
@@ -100,9 +100,11 @@ for kind in validatingwebhookconfiguration mutatingwebhookconfiguration clusterr
 done
 
 step "6. local"
-if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx pause-rig-registry; then
-  docker rm -f pause-rig-registry >/dev/null && echo "   registry container pause-rig-registry"
-fi
+for c in pause-rig-registry pause-rig-argocd; do
+  if docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx "$c"; then
+    docker rm -f "$c" >/dev/null && echo "   container $c"
+  fi
+done
 rm -rf "$HERE/.build" && echo "   e2e-setup/.build"
 
 step "7. inventory"

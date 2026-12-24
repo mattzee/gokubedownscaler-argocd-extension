@@ -5,8 +5,9 @@
 #   make test-integration  integration: the ui against a fake Argo CD API on React 16
 #                          and 19 (Playwright), and the Lua actions through the argocd CLI
 #   make test              both of the above; what CI runs
-#   make test-e2e          end to end: real Argo CD and downscalers on Docker Desktop
-#                          (e2e-setup/). HEADED=1 to watch the browser, KEEP=1 to keep it up,
+#   make test-e2e          end to end: real Argo CD and downscalers on your local cluster
+#                          (e2e-setup/). KUBE_CONTEXT=kind-<name> to use a kind cluster
+#                          instead of Docker Desktop, HEADED=1 to watch the browser, KEEP=1 to keep it up,
 #                          VIDEO=1 to record videos in reports/e2e-files/
 #   make test-e2e-up       only bring up the setup for it, and leave it running
 #   make test-e2e-watch    only the browser test, on a setup that is already up: opens the

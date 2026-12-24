@@ -2,17 +2,16 @@
 // the downscaler really did to the pods. Run it with make test-e2e.
 import {expect, test, type Locator, type Page} from '@playwright/test';
 import {execFileSync} from 'child_process';
+import {ARGO_URL, KUBE_CONTEXT} from './cluster';
 
-const ARGO = process.env.ARGO_URL || 'https://localhost';
 const APP = process.env.ARGO_APP_NAME || 'pause-demo-fork';
 const NS = process.env.PAUSE_NS || APP;
-const CTX = process.env.KUBE_CONTEXT || 'docker-desktop';
 // The demo's 5 pods plus the 7 data-service pods; the e2e setup's Makefile sets it.
 const WANT_UP = Number(process.env.WANT_UP || 12);
 
 type Check = {ok: boolean; [detail: string]: unknown};
 
-const kubectl = (...args: string[]): string => execFileSync('kubectl', ['--context', CTX, ...args], {encoding: 'utf8'});
+const kubectl = (...args: string[]): string => execFileSync('kubectl', ['--context', KUBE_CONTEXT, ...args], {encoding: 'utf8'});
 
 function pods() {
     const out = kubectl(
@@ -51,7 +50,7 @@ async function openApp(page: Page) {
     // Docker Desktop's LoadBalancer drops the first connection after a quiet spell.
     for (let i = 1; ; i++) {
         try {
-            await page.goto(`${ARGO}/applications/argocd/${APP}`);
+            await page.goto(`${ARGO_URL}/applications/argocd/${APP}`);
             break;
         } catch (e) {
             if (i >= 5) throw e;

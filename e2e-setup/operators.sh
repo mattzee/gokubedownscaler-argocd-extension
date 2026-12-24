@@ -8,13 +8,13 @@
 #   bash e2e-setup/operators.sh ensure    check, install through GoKubeDownscaler if
 #                                   needed, then check again
 #
-# Needs KCTX (the kube context) and, for ensure, DOWNSCALER_DIR (a
+# Needs KUBE_CONTEXT and, for ensure, DOWNSCALER_DIR (a
 # GoKubeDownscaler checkout) and DEMO_NS (the namespace MongoDB must watch).
 set -uo pipefail
 
-KCTX=${KCTX:-docker-desktop}
+KUBE_CONTEXT=${KUBE_CONTEXT:?run this with make -C e2e-setup}
 DEMO_NS=${DEMO_NS:-pause-demo-fork}
-k() { kubectl --context "$KCTX" "$@"; }
+k() { kubectl --context "$KUBE_CONTEXT" "$@"; }
 
 # namespace|CRD the operator brings
 OPERATORS="rabbitmq-system|rabbitmqclusters.rabbitmq.com
@@ -71,7 +71,7 @@ install() {
   # GoKubeDownscaler's setup uses the current context, so it must be ours.
   local current
   current=$(kubectl config current-context 2>/dev/null)
-  [ "$current" = "$KCTX" ] || { echo "operators: the current kube context is $current; switch to $KCTX first (kubectl config use-context $KCTX)"; return 1; }
+  [ "$current" = "$KUBE_CONTEXT" ] || { echo "operators: the current kube context is $current; switch to $KUBE_CONTEXT first (kubectl config use-context $KUBE_CONTEXT)"; return 1; }
   echo "operators: installing through GoKubeDownscaler's setup in $dir"
   (cd "$dir" && E2E_SETUP_ONLY=operators E2E_LOG_FILE="$dir/test/e2e/operators-setup.log" \
     go test -tags e2e -count=1 -timeout 30m ./test/e2e/) || return 1

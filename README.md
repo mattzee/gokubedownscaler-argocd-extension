@@ -94,7 +94,7 @@ The tests come in three levels:
 | --- | --- | --- | --- |
 | Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
 | Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
-| End to end | the whole flow on real Argo CD and downscalers on Docker Desktop | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
+| End to end | the whole flow on real Argo CD and downscalers on a local cluster | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
 
 Each level prepares what it needs before it runs, however you start it: from
 VS Code's Test Explorer, a terminal or make. You never build first by hand.
@@ -103,7 +103,7 @@ VS Code's Test Explorer, a terminal or make. You never build first by hand.
 | --- | --- |
 | Unit | needs nothing |
 | Integration | builds the extension and the test page; installs the React 16 and 19 test hosts the first time; `make test-actions` fetches the pinned argocd CLI into `.build/bin` the first time |
-| End to end | checks the e2e setup is up on Docker Desktop, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
+| End to end | checks the e2e setup is up, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
 
 The end-to-end tests need the e2e setup running, which takes about 6 minutes to bring up:
 
@@ -116,6 +116,11 @@ make test-e2e-clean   # remove the demos and both downscalers when you have fini
 Copy `e2e-setup/.env.example` to `e2e-setup/.env` first, to say which GoKubeDownscaler to
 build. You can stop a test with Ctrl-C: it takes off the pause it set, but leaves the setup
 running.
+
+The tests use Docker Desktop's cluster. To use a [kind](https://kind.sigs.k8s.io) cluster
+instead, set `KUBE_CONTEXT` in `e2e-setup/.env`, for example `KUBE_CONTEXT=kind-pause`.
+Argo CD is then on <https://localhost:8443> rather than <https://localhost>. The cluster needs
+at least two worker nodes, as in [`.github/kind/e2e-cluster.yaml`](.github/kind/e2e-cluster.yaml).
 
 `make test-e2e` does it all: it brings the setup up, runs a longer check and the browser
 test, and then removes everything again, Argo CD included. Add `HEADED=1` to watch the
@@ -149,7 +154,7 @@ make dist VERSION=v0.1.0
   using the React that Argo CD provides.
 - [`actions/`](actions): the Lua actions and their offline tests.
 - [`e2e-setup/`](e2e-setup): installs GoKubeDownscaler through Argo CD on a local
-  docker-desktop cluster from a published chart, to try the extension against a
+  cluster from a published chart, to try the extension against a
   real downscaler.
 
 ## Releasing

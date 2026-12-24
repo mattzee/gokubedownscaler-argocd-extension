@@ -9,15 +9,15 @@
 import {execFileSync, execSync} from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import {KUBE_CONTEXT} from './cluster';
 
-const CTX = process.env.KUBE_CONTEXT || 'docker-desktop';
 const APP = process.env.ARGO_APP_NAME || 'pause-demo-fork';
 const ARGO_NS = process.env.ARGO_NS || 'argocd';
 const BUNDLE = 'dist/resources/extension-parking.js/extensions-parking.js';
 const UP = 'The e2e setup is not up. Bring it up once with: make -C e2e-setup up DOWNSCALER_DIR=<your GoKubeDownscaler checkout>';
 
 const kubectl = (...args: string[]): string =>
-    execFileSync('kubectl', ['--context', CTX, ...args], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024});
+    execFileSync('kubectl', ['--context', KUBE_CONTEXT, ...args], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024});
 
 function check(what: string, fn: () => unknown, fix: string): void {
     try {
@@ -31,10 +31,10 @@ export default function globalSetup(): void {
     const ui = path.resolve(__dirname, '../..');
     const repo = path.resolve(ui, '..');
 
-    // Only Docker Desktop's own cluster, as the e2e setup's Makefile insists.
-    check(`kube context ${CTX} is not reachable`, () => kubectl('get', '--raw', '/readyz'), 'Start Docker Desktop with Kubernetes turned on.');
+    // Only a local cluster, as the e2e setup's Makefile insists.
+    check(`kube context ${KUBE_CONTEXT} is not reachable`, () => kubectl('get', '--raw', '/readyz'), 'Start your local cluster, or set KUBE_CONTEXT to the one you use.');
     const server = kubectl('config', 'view', '--minify', '-o', 'jsonpath={.clusters[0].cluster.server}');
-    if (!/127\.0\.0\.1|localhost|kubernetes\.docker\.internal/.test(server)) throw new Error(`e2e setup: context ${CTX} points at ${server}, not a local cluster.`);
+    if (!/127\.0\.0\.1|localhost|kubernetes\.docker\.internal/.test(server)) throw new Error(`e2e setup: context ${KUBE_CONTEXT} points at ${server}, not a local cluster.`);
     check('Argo CD is not installed', () => kubectl('-n', ARGO_NS, 'get', 'deploy', 'argocd-server'), UP);
     check(`the demo Application ${APP} is missing`, () => kubectl('-n', ARGO_NS, 'get', 'applications.argoproj.io', APP), UP);
 
@@ -52,5 +52,5 @@ export default function globalSetup(): void {
         return;
     }
     console.log('e2e setup: loading this build into Argo CD and restarting argocd-server');
-    execFileSync('make', ['--no-print-directory', '-C', 'e2e-setup', 'extension', `KCTX=${CTX}`, `ARGO_NS=${ARGO_NS}`], {cwd: repo, stdio: 'inherit'});
+    execFileSync('make', ['--no-print-directory', '-C', 'e2e-setup', 'extension', `KUBE_CONTEXT=${KUBE_CONTEXT}`, `ARGO_NS=${ARGO_NS}`], {cwd: repo, stdio: 'inherit'});
 }

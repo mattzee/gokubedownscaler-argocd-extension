@@ -14,7 +14,7 @@
     "tasks": [
         {
             "label": "e2e: bring up the setup",
-            "detail": "make -C e2e-setup up: Argo CD, the extension, the demos and both downscalers on Docker Desktop. Once; later runs reuse it",
+            "detail": "make -C e2e-setup up: Argo CD, the extension, the demos and both downscalers on your local cluster. Once; later runs reuse it",
             "type": "shell",
             "command": "make -C e2e-setup up DOWNSCALER_DIR=${input:downscalerDir}",
             "options": {"cwd": "${workspaceFolder}"},

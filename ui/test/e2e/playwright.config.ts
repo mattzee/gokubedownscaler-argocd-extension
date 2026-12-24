@@ -1,7 +1,7 @@
 import {defineConfig, devices} from '@playwright/test';
 
 // End-to-end tests: real Argo CD, the real extension and real downscalers on
-// Docker Desktop. They need the e2e setup, brought up once with
+// a local cluster. They need the e2e setup, brought up once with
 // make -C e2e-setup up. Before each run, global-setup.ts checks it is up and
 // loads the current extension build into Argo CD if it has changed.
 //

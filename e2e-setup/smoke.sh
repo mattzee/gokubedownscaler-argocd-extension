@@ -21,16 +21,16 @@
 set -uo pipefail
 
 # The e2e setup serves Argo CD with its self-signed certificate, hence curl -k.
-ARGO_URL=${ARGO_URL:-https://localhost}
+ARGO_URL=${ARGO_URL:?run this with make -C e2e-setup smoke}
 ARGO_NS=${ARGO_NS:-argocd}
-KCTX=${KCTX:-docker-desktop}
+KUBE_CONTEXT=${KUBE_CONTEXT:?run this with make -C e2e-setup}
 DATATIER=${DATATIER:-1}
 RECORD_DIR=${RECORD_DIR:-}
 CONVERGE=${CONVERGE:-150}     # seconds for a downscaler scan (30s) to take effect
 UP="2/1/2"                    # web / worker / data replicas when up
 DOWN="0/0/0"
 
-k() { kubectl --context "$KCTX" "$@"; }
+k() { kubectl --context "$KUBE_CONTEXT" "$@"; }
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 

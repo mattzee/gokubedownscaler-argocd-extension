@@ -1,5 +1,5 @@
-# Local e2e setup: everything needed to try the extension end to end on Docker
-# Desktop's Kubernetes, from a fresh clone, with no credentials.
+# Local e2e setup: everything needed to try the extension end to end on a local
+# cluster (Docker Desktop or kind), from a fresh clone, with no credentials.
 #
 #   make up        registry, Argo CD, extension, demos, both downscalers
 #   make smoke     pause, resume and clear through the Argo CD API, on both demos
@@ -19,6 +19,7 @@
 #   registry     a registry:2 on localhost:5000, reused if one already answers
 #   extension    EXT=local: build ui/ and load the bundle into a ConfigMap
 #   argocd       Argo CD: release argocd in namespace argocd, https://localhost
+#                on Docker Desktop and https://localhost:8443 on kind
 #                (self-signed), with the actions and RBAC from examples/
 #                layered unchanged. It replaces the values of an existing
 #                argocd release; `helm get values argocd` first to keep yours.
@@ -36,6 +37,7 @@
 #                limited to its own namespace, so both run side by side
 #
 # Settings:
+#   KUBE_CONTEXT=docker-desktop|kind-<name>   the cluster to use
 #   ARGOCD=3.5|3.4          Argo CD version (3.4 ships React 16)
 #   EXT=local|release       local build, or a published release (TAG=v0.1.0)
 #   DATATIER=1|0            data services in the fork demo, from GoKubeDownscaler's
@@ -44,7 +46,7 @@
 #   DOWNSCALER_DIR=<path>   build from a local checkout instead
 #
 # Settings go in e2e-setup/.env (git ignores it); copy e2e-setup/.env.example to start.
-# Every kubectl and helm call names the docker-desktop context explicitly.
+# Every kubectl and helm call names KUBE_CONTEXT explicitly.
 
 HERE := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)/..)
@@ -53,9 +55,11 @@ ROOT := $(abspath $(HERE)/..)
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-KCTX           := docker-desktop
-KUBECTL        := kubectl --context $(KCTX)
-HELM           := helm --kube-context $(KCTX)
+# The cluster to use: docker-desktop or kind-<name>. Anything else is refused.
+KUBE_CONTEXT   ?= docker-desktop
+KIND_CLUSTER   := $(patsubst kind-%,%,$(filter kind-%,$(KUBE_CONTEXT)))
+KUBECTL        := kubectl --context $(KUBE_CONTEXT)
+HELM           := helm --kube-context $(KUBE_CONTEXT)
 
 ARGOCD         ?= 3.5
 EXT            ?= local
@@ -69,7 +73,6 @@ DOWNSCALER_DIR  ?= $(DOWNSCALER_CLONE)
 
 ARGO_NS        := argocd
 ARGO_RELEASE   := argocd
-ARGO_URL       := https://localhost
 ARGOCD_CHART_3.5 := 10.8.4
 ARGOCD_CHART_3.4 := 10.2.2
 ARGOCD_CHART   := $(ARGOCD_CHART_$(ARGOCD))
@@ -77,10 +80,22 @@ ARGOCD_CHART   := $(ARGOCD_CHART_$(ARGOCD))
 # The one registry, by three names. From this machine, 127.0.0.1: on macOS,
 # "localhost" resolves to ::1 first, where AirPlay Receiver answers port 5000
 # with 403. Image references use localhost:5000 (see fork-image). Pods (Argo
-# CD's repo-server) reach the registry as host.docker.internal:5000.
+# CD's repo-server) use REGISTRY_POD, which depends on the cluster.
 REGISTRY       := 127.0.0.1:5000
 REGISTRY_NODE  := localhost:5000
+
+# What differs between the two kinds of cluster. Docker Desktop gives a
+# LoadBalancer service a localhost address. kind doesn't, so there a small
+# container (pause-rig-argocd) passes localhost:8443 on to the cluster.
+ifeq ($(KIND_CLUSTER),)
+ARGO_URL       := https://localhost
+ARGO_SERVICE   := --set server.service.type=LoadBalancer
 REGISTRY_POD   := host.docker.internal:5000
+else
+ARGO_URL       := https://localhost:8443
+ARGO_SERVICE   := --set server.service.type=NodePort --set server.service.nodePortHttps=30443
+REGISTRY_POD   := pause-rig-registry:5000
+endif
 
 DEMOS          := upstream fork optout
 # The fork demo's data services are GoKubeDownscaler's sample namespace, so the
@@ -98,7 +113,7 @@ FORK_DIRTY     := $(shell git -C $(DOWNSCALER_DIR) status --porcelain --untracke
 FORK_TAG       := local-$(FORK_SHA)$(FORK_DIRTY)
 FORK_CHART_VERSION := $(shell yq .version $(DOWNSCALER_DIR)/deployments/chart/Chart.yaml 2>/dev/null)-$(FORK_TAG)
 
-.PHONY: up tools context guard registry extension argocd platform operators demo demo-wait \
+.PHONY: up tools context guard registry registry-start extension argocd platform operators demo demo-wait \
         downscalers downscaler-upstream downscaler-fork fork-source fork-install fork-image fork-chart \
         smoke e2e test record status logs clean down purge
 
@@ -143,15 +158,16 @@ if $(HELM) -n $(2) status $(1) >/dev/null 2>&1; then \
 endef
 
 tools:
-	@for t in docker kubectl helm yq npm curl git; do command -v $$t >/dev/null || { echo "missing tool: $$t"; exit 1; }; done
+	@for t in docker $(if $(KIND_CLUSTER),kind) kubectl helm yq npm curl git; do command -v $$t >/dev/null || { echo "missing tool: $$t"; exit 1; }; done
 
-# Refuse anything but a reachable, local docker-desktop cluster.
+# Refuse anything but a reachable local cluster.
 context:
-	@$(KUBECTL) config get-contexts $(KCTX) >/dev/null 2>&1 || { echo "no kube context $(KCTX): enable Kubernetes in Docker Desktop"; exit 1; }
+	@case "$(KUBE_CONTEXT)" in docker-desktop|kind-?*) ;; *) echo "KUBE_CONTEXT must be docker-desktop or kind-<name>, not $(KUBE_CONTEXT)"; exit 1;; esac
+	@$(KUBECTL) config get-contexts $(KUBE_CONTEXT) >/dev/null 2>&1 || { echo "no kube context $(KUBE_CONTEXT): turn on Kubernetes in Docker Desktop, or set KUBE_CONTEXT=kind-<name> to use a kind cluster"; exit 1; }
 	@server=$$($(KUBECTL) config view --minify -o jsonpath='{.clusters[0].cluster.server}'); \
 	  case "$$server" in *127.0.0.1*|*localhost*|*kubernetes.docker.internal*) ;; \
-	    *) echo "context $(KCTX) points at $$server, not a local cluster"; exit 1;; esac
-	@$(KUBECTL) get --raw /readyz >/dev/null 2>&1 || { echo "context $(KCTX) is not reachable"; exit 1; }
+	    *) echo "context $(KUBE_CONTEXT) points at $$server, not a local cluster"; exit 1;; esac
+	@$(KUBECTL) get --raw /readyz >/dev/null 2>&1 || { echo "context $(KUBE_CONTEXT) is not reachable"; exit 1; }
 	@case "$(ARGOCD)" in 3.4|3.5) ;; *) echo "ARGOCD must be 3.4 or 3.5"; exit 1;; esac
 	@case "$(EXT)" in local) ;; release) test -n "$(TAG)" || { echo "EXT=release needs TAG=<release tag>"; exit 1; };; \
 	  *) echo "EXT must be local or release"; exit 1;; esac
@@ -169,6 +185,13 @@ guard: context
 	if [ -n "$$others" ]; then echo "Another GoKubeDownscaler would scale the demos too. Remove it, or limit it to other namespaces:"; echo "$$others"; exit 1; fi
 
 registry: tools
+	@$(MAKE) --no-print-directory registry-start
+ifneq ($(KIND_CLUSTER),)
+	@# On kind's network, pods can reach the registry by its container name.
+	@docker network inspect kind -f '{{range .Containers}}{{.Name}} {{end}}' | grep -qw pause-rig-registry || docker network connect kind pause-rig-registry
+endif
+
+registry-start:
 	@if curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null 2>&1; then echo "registry: using the one on $(REGISTRY)"; exit 0; fi; \
 	docker run -d --restart=always -p 127.0.0.1:5000:5000 --name pause-rig-registry registry:2 >/dev/null; \
 	for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -m 3 http://$(REGISTRY)/v2/ >/dev/null 2>&1 && break; sleep 1; done; \
@@ -205,7 +228,14 @@ argocd: context
 	  -f $(ROOT)/examples/values-rbac.yaml \
 	  -f $(HERE)/argocd/extension-$(EXT).yaml \
 	  $(if $(filter release,$(EXT)),--set-string 'server.extensions.extensionList[0].env[1].value=$(EXT_RELEASE_URL)/extension.tar' --set-string 'server.extensions.extensionList[0].env[2].value=$(EXT_RELEASE_URL)/extension_checksums.txt') \
+	  $(ARGO_SERVICE) --set-string configs.repositories.rig-registry.url=$(REGISTRY_POD)/charts \
 	  --set crds.install=$$crds --wait --timeout 10m >/dev/null
+ifneq ($(KIND_CLUSTER),)
+	@docker rm -f pause-rig-argocd >/dev/null 2>&1 || true
+	@docker run -d --restart=always --network kind -p 127.0.0.1:8443:8443 --name pause-rig-argocd \
+	  alpine/socat:1.8.1.3 TCP-LISTEN:8443,fork,reuseaddr TCP:$(KIND_CLUSTER)-control-plane:30443 >/dev/null
+	@curl -k -fsS -o /dev/null --retry 15 --retry-delay 2 --retry-all-errors $(ARGO_URL)/healthz
+endif
 	@echo "argocd: $(ARGO_URL)"
 
 # What the demos run on, installed by Argo CD in the platform project: the
@@ -218,7 +248,7 @@ platform: context
 # The data-tier operators: used if they are on the cluster, otherwise installed
 # by GoKubeDownscaler's own setup. The e2e setup never removes them (see operators.sh).
 operators: context fork-source
-	@KCTX=$(KCTX) DOWNSCALER_DIR=$(DOWNSCALER_DIR) DEMO_NS=pause-demo-fork bash $(HERE)/operators.sh ensure
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) DOWNSCALER_DIR=$(DOWNSCALER_DIR) DEMO_NS=pause-demo-fork bash $(HERE)/operators.sh ensure
 
 # The demo chart goes to the registry; Argo CD installs it from there, so no
 # Git server is needed. Each change to e2e-setup/demo is a new chart version.
@@ -234,12 +264,12 @@ demo: context registry
 	  yq 'select(.kind != "Deployment")' $(DATATIER_SRC); echo '{{- end }}'; } > $$d/templates/datatier.yaml;) \
 	helm package $$d --version $(DEMO_VERSION) -d $(HERE)/.build >/dev/null
 	@out=$$(helm push $(HERE)/.build/pause-demo-$(DEMO_VERSION).tgz oci://$(REGISTRY)/charts --plain-http 2>&1) || { echo "$$out"; exit 1; }
-	@$(KUBECTL) apply -f $(HERE)/argocd/project-dev.yaml >/dev/null
+	@yq '.spec.sourceRepos = ["$(REGISTRY_POD)/charts"]' $(HERE)/argocd/project-dev.yaml | $(KUBECTL) apply -f - >/dev/null
 	@for d in $(DEMOS); do \
 	  case $$d in optout) vals='{"enabled": false, "downscaler": "none"}';; fork) vals='{"dataTier": $(DATATIER_BOOL), "downscaler": "fork"}';; \
 	    *) vals='{"downscaler": "upstream"}';; esac; \
 	  yq ".metadata.name = \"pause-demo-$$d\" | .spec.destination.namespace = \"pause-demo-$$d\" \
-	    | .spec.source.targetRevision = \"$(DEMO_VERSION)\" | .spec.source.helm.valuesObject = $$vals" \
+	    | .spec.source.repoURL = \"$(REGISTRY_POD)/charts\" | .spec.source.targetRevision = \"$(DEMO_VERSION)\" | .spec.source.helm.valuesObject = $$vals" \
 	    $(HERE)/argocd/demo-app.yaml | $(KUBECTL) apply -f - >/dev/null; \
 	done
 	@$(MAKE) --no-print-directory demo-wait
@@ -275,6 +305,10 @@ fork-image: registry
 	docker build -q -f $(DOWNSCALER_DIR)/build/kubedownscaler/Dockerfile \
 	  -t $(REGISTRY)/gokubedownscaler:$(FORK_TAG) -t $(REGISTRY_NODE)/gokubedownscaler:$(FORK_TAG) $(DOWNSCALER_DIR) >/dev/null
 	docker push -q $(REGISTRY)/gokubedownscaler:$(FORK_TAG) >/dev/null
+ifneq ($(KIND_CLUSTER),)
+	@# kind's nodes can't pull from localhost:5000, so give them the image.
+	kind load docker-image $(REGISTRY_NODE)/gokubedownscaler:$(FORK_TAG) --name $(KIND_CLUSTER)
+endif
 
 fork-chart: registry
 	@mkdir -p $(HERE)/.build
@@ -299,9 +333,10 @@ endif
 downscaler-fork: context fork-source
 	@$(MAKE) --no-print-directory fork-install
 
+comma := ,
 FORK_VALUES := load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/fork.yaml") \
   $(if $(filter 1,$(DATATIER)),* load("$(HERE)/downscaler/fork-datatier.yaml")) \
-  * {"constrainedNamespaces": ["pause-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"}}
+  * {"constrainedNamespaces": ["pause-demo-fork"], "image": {"repository": "$(REGISTRY_NODE)/gokubedownscaler", "tag": "$(FORK_TAG)"$(if $(KIND_CLUSTER),$(comma) "pullPolicy": "IfNotPresent")}}
 
 fork-install: fork-image fork-chart
 	@$(call helm_adopt,rig-downscaler-fork,rig-downscaler-fork)
@@ -310,10 +345,10 @@ fork-install: fork-image fork-chart
 	@echo "downscaler: fork $(FORK_TAG) from $(DOWNSCALER_DIR) scales pause-demo-fork"
 
 # On macOS, caffeinate keeps the machine awake for the run: sleep pauses
-# Docker Desktop and fails every call in flight.
+# the cluster and fails every call in flight.
 KEEPAWAKE := $(if $(shell command -v caffeinate 2>/dev/null),caffeinate -i)
 smoke: context
-	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) DATATIER=$(DATATIER) $(KEEPAWAKE) bash $(HERE)/smoke.sh
+	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KUBE_CONTEXT=$(KUBE_CONTEXT) DATATIER=$(DATATIER) $(KEEPAWAKE) bash $(HERE)/smoke.sh
 
 # Save real Argo CD API responses as fixtures for the e2e fake.
 # The browser test: a Chromium window clicks PAUSE and RESUME in the extension on
@@ -328,7 +363,7 @@ HEADED ?=
 WANT_UP := $(if $(filter 1,$(DATATIER)),12,5)
 e2e: context
 	@cd $(ROOT)/ui && { [ -d node_modules/@playwright/test ] || { npm ci --no-audit --no-fund --silent && npx playwright install chromium; }; }
-	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KCTX) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
+	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KUBE_CONTEXT) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
 
 # The whole cycle. down runs even when a step fails, unless KEEP=1; the exit
 # code is the first failure's.
@@ -344,7 +379,7 @@ test: tools context
 	exit $$rc
 
 record: context
-	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KCTX=$(KCTX) RECORD_DIR=$(ROOT)/ui/test/integration/fixtures/recorded bash $(HERE)/smoke.sh --record-only
+	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KUBE_CONTEXT=$(KUBE_CONTEXT) RECORD_DIR=$(ROOT)/ui/test/integration/fixtures/recorded bash $(HERE)/smoke.sh --record-only
 
 status: context
 	@$(KUBECTL) -n $(ARGO_NS) get applications -o custom-columns='APP:.metadata.name,PROJECT:.spec.project,SYNC:.status.sync.status,HEALTH:.status.health.status,CHART:.spec.source.targetRevision' 2>/dev/null || true
@@ -373,9 +408,12 @@ clean: context
 down: clean
 	-$(KUBECTL) -n $(ARGO_NS) delete appproject dev platform --ignore-not-found
 	-$(HELM) uninstall $(ARGO_RELEASE) -n $(ARGO_NS) --wait
+ifneq ($(KIND_CLUSTER),)
+	-docker rm -f pause-rig-argocd
+endif
 
 # Everything the e2e setup installed, gone: Argo CD, the operators, both downscalers,
 # the demos, their namespaces, CRDs, webhooks, cluster roles and bindings, the
-# registry container the e2e setup started, and e2e-setup/.build. Anything else stays.
+# registry and kind helper containers the e2e setup started, and e2e-setup/.build. Anything else stays.
 purge: context
-	@KCTX=$(KCTX) ARGO_NS=$(ARGO_NS) bash $(HERE)/purge.sh
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) ARGO_NS=$(ARGO_NS) bash $(HERE)/purge.sh

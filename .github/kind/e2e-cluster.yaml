@@ -1,0 +1,11 @@
+# kind cluster for .github/workflows/e2e.yaml.
+#
+# Together, Argo CD, the operators and the services ask for more CPU than one node
+# on a GitHub machine has. Every kind node reports all of the machine's CPUs, and
+# the containers barely use what they ask for, so two workers make enough room.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

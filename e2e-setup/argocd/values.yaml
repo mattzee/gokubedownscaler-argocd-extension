@@ -3,8 +3,8 @@
 # examples/values-rbac.yaml and one of extension-local.yaml or
 # extension-release.yaml, so the actions and RBAC run exactly as shipped.
 #
-# It serves https://localhost (port 443, the chart's self-signed certificate;
-# port 80 redirects), the same origin a browser uses for a real install.
+# It serves HTTPS with the chart's self-signed certificate. The Makefile sets the
+# service type and the registry address, which depend on the cluster.
 
 # Nobody signs in: anonymous users get role:namespace-pause, which the RBAC example
 # grants on the dev project. The smoke test and the browser both use the API
@@ -28,7 +28,7 @@ configs:
     rig-registry:
       name: rig-registry
       type: helm
-      url: host.docker.internal:5000/charts
+      url: "" # set by the Makefile
       enableOCI: "true"
       insecureOCIForceHttp: "true"
     # Stock GoKubeDownscaler's public chart.
@@ -38,10 +38,8 @@ configs:
       url: ghcr.io/caas-team/charts
       enableOCI: "true"
 
-# localhost:80 and :443.
 server:
   service:
-    type: LoadBalancer
     servicePortHttp: 80
     servicePortHttps: 443
 
