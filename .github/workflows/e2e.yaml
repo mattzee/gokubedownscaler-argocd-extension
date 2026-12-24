@@ -1,0 +1,115 @@
+name: e2e
+
+# The browser test on a throwaway kind cluster: real Argo CD, the extension and
+# real downscalers, brought up by e2e-setup/ as on a laptop.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/e2e.yaml"
+      - ".github/kind/**"
+      - "actions/**"
+      - "e2e-setup/**"
+      - "examples/**"
+      - "ui/**"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KIND_CLUSTER: pause-e2e
+      KUBE_CONTEXT: kind-pause-e2e
+      # The GoKubeDownscaler to test against. A fixed commit, so a change there
+      # can't break this repo's tests.
+      DOWNSCALER_REPO: https://github.com/mattzee/GoKubeDownscaler.git
+      DOWNSCALER_REF: d0c0dfc23ad7d207ac8752f467f97970429946c9
+    steps:
+      # The images and the Go build need more room than the machine has free. Nothing
+      # here uses the Android, .NET or Haskell tools it comes with.
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      # GoKubeDownscaler's own setup, which installs the operators, needs Go.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Install the ui and its browser
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Create the kind cluster
+        uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
+        with:
+          cluster_name: ${{ env.KIND_CLUSTER }}
+          config: .github/kind/e2e-cluster.yaml
+          wait: 120s
+
+      - name: Bring up the e2e setup
+        run: make test-e2e-up
+
+      - name: Run the browser test
+        run: make -C e2e-setup e2e
+
+      # Lists every test on the run's summary page. The step above already fails
+      # the job when a test does.
+      - name: Show the test results
+        if: ${{ !cancelled() }}
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
+        with:
+          name: End-to-end tests
+          path: reports/e2e.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+      # One web page with the results, and a screenshot and trace if the test failed.
+      - name: Make the report page
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: make report-page
+
+      - name: Upload the report page
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-e2e
+          path: allure-report/index.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The parts that explain most failures, so nobody has to download anything.
+      - name: Print the cluster's state
+        if: failure()
+        run: |
+          kubectl get nodes,pods -A -o wide || true
+          kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -60 || true
+          make -C e2e-setup status || true
+          make -C e2e-setup logs || true
+          kubectl -n argocd logs deploy/argocd-repo-server --tail=60 || true
+          kubectl describe nodes | grep -A 12 'Allocated resources' || true
+          free -m
+          df -h /

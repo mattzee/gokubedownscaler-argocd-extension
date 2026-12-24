@@ -177,9 +177,9 @@ context:
 # suite in downscaler-e2e, can stay.
 guard: context
 	@others=$$($(KUBECTL) get deploy -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}|{.spec.template.spec.containers[0].image}|{.spec.template.spec.containers[0].args}{"\n"}{end}' \
-	  | grep -i gokubedownscaler | grep -v -E '^rig-downscaler-(upstream|fork)/' \
+	  | { grep -i gokubedownscaler | grep -v -E '^rig-downscaler-(upstream|fork)/' || true; } \
 	  | while IFS='|' read -r name image args; do \
-	      ns=$$(echo "$$args" | grep -oE -- '--namespace=[^",]*' | cut -d= -f2); \
+	      ns=$$(echo "$$args" | grep -oE -- '--namespace=[^",]*' | cut -d= -f2 || true); \
 	      if [ -z "$$ns" ] || echo "$$ns" | grep -q 'pause-demo-'; then echo "$$name (scans $${ns:-every namespace})"; fi; \
 	    done); \
 	if [ -n "$$others" ]; then echo "Another GoKubeDownscaler would scale the demos too. Remove it, or limit it to other namespaces:"; echo "$$others"; exit 1; fi
