@@ -109,7 +109,7 @@ function exceptionOf(status: ViewInput, now: number, zone: string): ExceptionVie
             color: C.success,
             icon: 'fa-clock',
             title: status.resumedBy ? `Started by ${status.resumedBy}` : 'Started by hand',
-            text: `Until ${timeOrDay(status.comesDownAt || '', now, zone)}. ${hasHours ? 'Then it goes back to its schedule.' : unset ? 'After that it may keep running, because no running hours are set on this namespace.' : 'Then it pauses again.'}`,
+            text: `Until ${timeOrDay(status.resumeEnds || '', now, zone)}. ${hasHours ? 'Then it goes back to its schedule.' : unset ? 'After that it may keep running, because no running hours are set on this namespace.' : 'Then it pauses again.'}`,
             link: hasHours ? 'Put it back on its schedule ›' : 'Pause it now ›',
             action: hasHours ? 'clear' : 'pause'
         };
@@ -156,6 +156,9 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
     // With the day when it isn't today: "19:00 NZDT", "Sat, 10:00 NZDT".
     const comesDown = status.comesDownAt ? timeOrDay(status.comesDownAt, now, zone) : '';
     const pausesAt = comesDown && comesDown.includes(',') ? comesDown : `at ${comesDown}`;
+    const resumeEnds = status.resumeEnds ? timeOrDay(status.resumeEnds, now, zone) : '';
+    // Inside its running hours it doesn't pause when a resume ends.
+    const pausesThen = status.resumeEnds === status.comesDownAt;
     const wake = status.nextWake ? zonedDayText(status.nextWake, zone) : '';
     const warn0 = (status.warnings && status.warnings[0]) || '';
     const since = status.since || '';
@@ -166,7 +169,7 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
     const bySchedule = !!status.bySchedule;
     const unknownHours = hoursUnknown(status);
     const why = status.hours === 'unset' ? 'No running hours are set on this namespace' : "This panel can't read its running hours";
-    const resumeNote = status.hours === 'unset' ? 'Ready in about three minutes.' : 'Ready in about three minutes. It pauses again when the time is up.';
+    const resumeNote = `Ready in about three minutes.${status.hours === 'unset' ? '' : status.scheduledUp ? ' It goes back to its schedule when the time is up.' : ' It pauses again when the time is up.'}`;
     // A DaemonSet's pods, for example, which the services list doesn't show.
     const others = status.otherPods || 0;
     const stillRunning = others ? ` ${others === 1 ? '1 pod that is' : `${others} pods that are`} not part of a service ${others === 1 ? 'is' : 'are'} still running.` : '';
@@ -246,11 +249,9 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
             color: C.success,
             icon: 'fa-clock',
             label: 'Running on demand',
-            sub: comesDown ? (unknownHours ? `Until ${comesDown}` : `Until ${comesDown}, then pauses`) : 'Running outside its schedule',
-            detail: comesDown
-                ? unknownHours
-                    ? `Kept running until ${comesDown}.`
-                    : `Kept running until ${comesDown}, then it pauses.`
+            sub: resumeEnds ? `Until ${resumeEnds}${unknownHours ? '' : pausesThen ? ', then pauses' : ', then back on schedule'}` : 'Running outside its schedule',
+            detail: resumeEnds
+                ? `Kept running until ${resumeEnds}${unknownHours ? '' : pausesThen ? ', then it pauses' : ', then it goes back to its schedule'}.`
                 : 'Kept running outside its normal schedule.',
             nextTransition: unknownHours ? 'Not known' : comesDown ? `${comesDown}, pauses` : 'None',
             showResume: true,

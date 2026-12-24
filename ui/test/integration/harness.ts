@@ -44,7 +44,7 @@ const operator = (apiVersion: string, kind: string, name: string, ann?: Record<s
     kind,
     metadata: {name, namespace: NS, annotations: ann || {}}
 });
-const pgCluster = (name: string, instances: number, ready: number, hibernated: boolean): KubeObject => ({
+export const pgCluster = (name: string, instances: number, ready: number, hibernated: boolean): KubeObject => ({
     apiVersion: 'postgresql.cnpg.io/v1',
     kind: 'Cluster',
     metadata: {name, namespace: NS, annotations: hibernated ? {'cnpg.io/hibernation': 'on'} : {}},

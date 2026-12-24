@@ -106,7 +106,22 @@ describe('deriveStatus', () => {
             now: JUL_NOW,
             annotations: {...fixtures.paused.annotations, [ANN.fu]: span(JUL_NOW - 3 * HOUR, JUL_NOW - HOUR), [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}
         });
-        expect(s).toMatchObject({state: 'paused', nextWake: '2026-07-15T11:00:00Z'});
+        expect(s).toMatchObject({state: 'paused', pauseEnds: '2026-07-15T11:00:00Z'});
+    });
+
+    test('a pause that ends outside its running hours starts again when they next begin', () => {
+        const annotations = {...fixtures.paused.annotations, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)};
+        expect(status({now: JUL_NOW, annotations})).toMatchObject({pauseEnds: iso(JUL_NOW + HOUR), nextWake: '2026-07-15T20:00:00Z'});
+    });
+
+    test('a pause that ends inside its running hours starts again then', () => {
+        const annotations = {...fixtures.scheduled.annotations, [ANN.fd]: span(JAN_NOW - MIN, JAN_NOW + HOUR)};
+        expect(status({now: JAN_NOW, annotations})).toMatchObject({pauseEnds: iso(JAN_NOW + HOUR), nextWake: iso(JAN_NOW + HOUR)});
+    });
+
+    test('a resume that ends inside its running hours pauses when they end', () => {
+        const annotations = {...fixtures.scheduled.annotations, [ANN.fu]: span(JAN_NOW - MIN, JAN_NOW + HOUR)};
+        expect(status({now: JAN_NOW, annotations})).toMatchObject({resumeEnds: iso(JAN_NOW + HOUR), comesDownAt: '2026-01-15T07:00:00Z'});
     });
 
     test('force-uptime "true" pins it up', () => {

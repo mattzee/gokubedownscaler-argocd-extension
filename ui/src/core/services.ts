@@ -99,6 +99,7 @@ interface Group {
     original: number | null;
     // Every member recorded an original (or there is an owner's).
     originalKnown: boolean;
+    wakesTo: number;
     pausedFlag: boolean;
     waitingSince: number | null;
 }
@@ -126,6 +127,7 @@ export function serviceRows(
                 desired: 0,
                 original: null,
                 originalKnown: true,
+                wakesTo: 0,
                 pausedFlag: true,
                 waitingSince: null
             };
@@ -133,6 +135,7 @@ export function serviceRows(
         }
         grp.ready += w.ready;
         grp.desired += w.desired;
+        grp.wakesTo += w.wakesTo || 0;
         grp.pausedFlag = grp.pausedFlag && w.paused;
         if (w.original == null) grp.originalKnown = false;
         else grp.original = (grp.original || 0) + w.original;
@@ -151,9 +154,10 @@ export function serviceRows(
             row.state = g.ready > 0 || g.desired > 0 ? 'stopping' : 'paused';
         } else if (heading === 'up') {
             // Until the downscaler puts it back, desired is still 0 and the
-            // recorded original says what it is coming back to.
-            const restoring = g.desired === 0 && original != null && original > 0;
-            row.wanted = restoring ? original : g.desired;
+            // recorded original, or a sleeping PostgreSQL, says what it is coming back to.
+            const target = original || g.wakesTo;
+            const restoring = g.desired === 0 && target > 0;
+            row.wanted = restoring ? target : g.desired;
             if (g.waitingSince != null) {
                 row.state = 'waiting';
                 row.waitingSince = g.waitingSince;

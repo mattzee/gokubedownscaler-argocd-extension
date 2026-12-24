@@ -22,7 +22,7 @@ describe('serviceRows while pausing', () => {
     });
 
     test('a paused PostgreSQL shows Paused with no count', () => {
-        const r = serviceRows([w('Cluster', 'orders-db', 0, 0, {paused: true})], 'down')[0];
+        const r = serviceRows([w('Cluster', 'orders-db', 0, 0, {paused: true, wakesTo: 3})], 'down')[0];
         expect(r).toMatchObject({state: 'paused', type: 'PostgreSQL', wanted: null});
         expect(countText(r)).toBe('');
     });
@@ -56,6 +56,12 @@ describe('serviceRows while pausing', () => {
 describe('serviceRows while resuming', () => {
     test('coming back from zero: Starting, towards the recorded original', () => {
         expect(serviceRows([w('Deployment', 'worker', 0, 0, {original: 1, paused: true})], 'up')[0]).toMatchObject({state: 'starting', wanted: 1});
+    });
+
+    test('a PostgreSQL still asleep: Starting, towards the copies it wakes up with', () => {
+        const r = serviceRows([w('Cluster', 'orders-db', 0, 0, {paused: true, wakesTo: 3})], 'up')[0];
+        expect(r).toMatchObject({state: 'starting', wanted: 3});
+        expect(countText(r)).toBe('0 of 3');
     });
 
     test('some copies ready: Starting; all ready: Running', () => {

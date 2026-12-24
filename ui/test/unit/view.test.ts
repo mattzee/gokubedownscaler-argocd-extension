@@ -152,7 +152,7 @@ describe("times are in the viewer's own zone", () => {
         expect(p.scheduleNext).toBe('Thu, 07:00 UTC, pauses');
         expect(p.untilLabel).toBe('Until Thu, 19:00 UTC');
         const q = from(fixtures.pausedWindow, JUL_NOW, 'Pacific/Auckland');
-        expect(q.detail).toBe('All services are stopped. Starts again Wed, 23:00 NZST.');
+        expect(q.detail).toBe('All services are stopped. Starts again Thu, 08:00 NZST.');
         expect(q.exception!.text).toBe('Until 23:00 NZST. Then it goes back to its schedule.');
     });
 
@@ -267,8 +267,16 @@ describe('design wording', () => {
         expect(p.nextTransition).toMatch(/, pauses$/);
     });
 
+    test('on demand, ending inside its running hours: it goes back to its schedule instead of pausing', () => {
+        const p = v({...fixtures.scheduled, annotations: {...fixtures.scheduled.annotations, [ANN.fu]: span(JAN_NOW - HOUR, JAN_NOW + HOUR)}}, JAN_NOW);
+        expect(p.sub).toBe('Until 11:00 NZDT, then back on schedule');
+        expect(p.detail).toBe('Kept running until 11:00 NZDT, then it goes back to its schedule.');
+        expect(p.nextTransition).toBe('20:00 NZDT, pauses');
+    });
+
     test('on demand: kept running until a time', () => {
-        const p = v(fixtures.ondemand, JUL_NOW);
+        // The real end has seconds.
+        const p = v({...fixtures.ondemand, annotations: {...fixtures.ondemand.annotations, [ANN.fu]: span(JUL_NOW - MIN, JUL_NOW + HOUR + 17_000)}}, JUL_NOW);
         expect(p.sub).toMatch(/^Until .+, then pauses$/);
         expect(p.detail).toMatch(/^Kept running until .+, then it pauses\.$/);
         expect(p.resumeTitle).toBe('KEEP RUNNING FOR');

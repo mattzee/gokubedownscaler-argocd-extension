@@ -17,7 +17,7 @@ test('workloadOf: CloudNativePG hibernation is paused; unset replicas means 1', 
         spec: {instances: 3},
         status: {readyInstances: 0}
     };
-    expect(workloadOf(cnpg)).toMatchObject({kind: 'Cluster', desired: 0, paused: true});
+    expect(workloadOf(cnpg)).toMatchObject({kind: 'Cluster', desired: 0, paused: true, wakesTo: 3});
     const d = deploy('web', 1, 1);
     delete d.spec!.replicas;
     expect(workloadOf(d)).toMatchObject({desired: 1});

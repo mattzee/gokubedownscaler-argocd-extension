@@ -5,9 +5,9 @@
 
 import {expect, test, type Page} from '@playwright/test';
 import type {StatusInput} from '../../src/core/status';
-import {ANN, application, deploy, fixtures, iso, JUL_NOW, MIN, NS, pod} from '../fixtures';
+import {ANN, application, deploy, fixtures, iso, JUL_NOW, MIN, NS, pausedDeploy, pod} from '../fixtures';
 import {fakeArgo} from './fake-argo';
-import {byPerson, mount, open, pausingMix, resumingStuck, type HarnessWindow} from './harness';
+import {byPerson, mount, open, pausingMix, pgCluster, resumingStuck, type HarnessWindow} from './harness';
 
 // Times show in the viewer's zone. The viewer here is in Auckland, like the
 // schedules in the fixtures, unless a test says otherwise.
@@ -639,6 +639,16 @@ test('pausing: a paused PostgreSQL shows Paused with no count, never Hibernated'
     await expect(servicesBox(page)).not.toContainText(/hibernat/i);
 });
 
+test('resuming: a PostgreSQL that is still asleep shows the copies it wakes up with', async ({page}) => {
+    const cluster = {...fixtures.starting, workloads: [pgCluster('orders-db', 3, 0, true), pausedDeploy('web', 2)]};
+    await mount(page, 'flyout', cluster);
+    await expect(servicesBox(page).locator('li', {hasText: 'orders-db (PostgreSQL)'})).toContainText(/Starting.*0 of 3/);
+    await mount(page, 'appView', cluster);
+    const table = page.getByRole('table');
+    await expect(table.getByRole('row', {name: /orders-db/})).toContainText(/0 \/ 3\s*Starting/);
+    await expect(table.getByRole('row', {name: /web/})).toContainText(/0 \/ 2\s*Starting/);
+});
+
 test('resuming, one service stuck: it sorts first and says how long it has waited', async ({page}) => {
     await mount(page, 'flyout', resumingStuck);
     const root = page.locator('#root');
@@ -781,8 +791,8 @@ test('primary buttons are dark grey pills, left-aligned under their choices', as
 // Every time is the viewer's own. Only RUNNING HOURS stays as the schedule has it,
 // with its zone in the TIMEZONE row.
 for (const [timezoneId, until, starts, next] of [
-    ['America/Toronto', /Until 07:00 EDT\. Then it goes back to its schedule\./, /Starts again Wed, 07:00 EDT\./, /NEXT CHANGE\s*Wed, 16:00 EDT, starts again/],
-    ['Pacific/Auckland', /Until 23:00 NZST\. Then it goes back to its schedule\./, /Starts again Wed, 23:00 NZST\./, /NEXT CHANGE\s*Thu, 08:00 NZST, starts again/]
+    ['America/Toronto', /Until 07:00 EDT\. Then it goes back to its schedule\./, /Starts again Wed, 16:00 EDT\./, /NEXT CHANGE\s*Wed, 16:00 EDT, starts again/],
+    ['Pacific/Auckland', /Until 23:00 NZST\. Then it goes back to its schedule\./, /Starts again Thu, 08:00 NZST\./, /NEXT CHANGE\s*Thu, 08:00 NZST, starts again/]
 ] as const) {
     test.describe(`times for a viewer in ${timezoneId}`, () => {
         test.use({timezoneId});

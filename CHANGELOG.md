@@ -51,6 +51,10 @@ parking an environment is now called pausing a namespace.
   schedule until then, says when it begins, and lets you cancel it.
 - **It says "Unknown" when it can't tell.** If there are no running hours to go by and Argo CD
   won't show the services, it no longer guesses "Paused".
+- **It says the right time when a pause or resume ends.** If a pause ends outside running
+  hours, it shows when they next begin. If a resume ends inside them, it no longer says it
+  will pause then.
+- **Starting services show how many copies they are coming back to**, instead of "0 of 0".
 - **A pause that was saved no longer looks as if it failed** when only the refresh after it
   did, or when an older refresh arrives late.
 - **It works when Argo CD runs under a path**, such as `/argocd`.

@@ -15,6 +15,7 @@ The PAUSE item sits at the end of Argo's Application status panel, after APP HEA
 | Running on schedule | Running | On schedule · pauses at 19:00 NZDT |
 | Running, with hours the panel can't read | Running | This panel can't read its running hours. |
 | Running on demand | Running on demand | Until 21:30 NZDT, then pauses |
+| Running on demand, ending inside its running hours | Running on demand | Until 13:00 NZDT, then back on schedule |
 | Paused by the schedule | Paused by schedule | Starts again Mon 07:00 NZDT. |
 | Paused by a person | Paused | By sam.lee 25 min ago. Starts again Mon 07:00 NZDT. |
 | Pausing | Pausing (rotating arrow) | Stopping 2 services. |
@@ -89,7 +90,7 @@ Pausing or resuming a namespace takes a couple of minutes. A spinner and one lin
 - A service that is stopping or starting has a blue rotating arrow. Otherwise the row shows its current status icon: a green tick for Running, purple pause for Paused, and a red hourglass for Waiting.
 - Changing and stuck services sort to the top. After six rows the list ends with a line such as "28 more services, all running. Show all".
 - A service that is waiting much longer than usual, for example for room in the cluster, says how long it has waited and that its events in Argo CD say why.
-- Services run by an operator show as one row, such as "search (Elasticsearch)". When the original count isn't known, as with a paused PostgreSQL database, the row shows the state with no count.
+- Services run by an operator show as one row, such as "search (Elasticsearch)". When the original count isn't known, as with a paused PostgreSQL database, the row shows the state with no count. Once it starts again, PostgreSQL shows the count it wakes up with.
 - "Stopping" stays on a row until its copies reach zero.
 - When nothing is changing, the list folds into one line in the status box, such as "All 5 services are running. Show services".
 - The data is what the extension already fetches every 5 seconds. The one exception is a paused service run by an operator: its original count is kept only on the operator's own resource (such as the RedisReplication), so the extension reads that resource while the service is at zero. Kinds that pause with a setting rather than a count keep no original, so their rows show no count.

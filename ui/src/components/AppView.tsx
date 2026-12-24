@@ -43,10 +43,11 @@ export function AppView({application}: AppViewProps) {
     }
     const now = status.at || 0;
     const p = view(status, now);
+    const heading = headingOf(status.state);
     // One row per workload here, as Argo names them; the flyout groups by operator.
     const table = serviceRows(
         (status.workloads || []).map(w => Object.assign({}, w, {ownerKind: '', ownerName: ''})),
-        headingOf(status.state),
+        heading,
         status.waiting
     );
 
@@ -147,7 +148,7 @@ export function AppView({application}: AppViewProps) {
                                             {w.name}
                                         </span>
                                         <span role='cell' style={cols[2]}>
-                                            {`${w.ready} / ${w.desired}`}
+                                            {`${w.ready} / ${heading === 'up' ? r.wanted : w.desired}`}
                                         </span>
                                         <span role='cell' style={Object.assign({display: 'flex', alignItems: 'center', gap: '8px'}, cols[3])} title={countText(r) || undefined}>
                                             {glyph(s.icon, s.color)}

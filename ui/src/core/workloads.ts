@@ -16,6 +16,8 @@ export interface Workload {
     // What it ran before the downscaler stopped it (downscaler/original-replicas),
     // or null when nothing recorded it.
     original: number | null;
+    // How many copies a sleeping PostgreSQL wakes up with.
+    wakesTo?: number;
 }
 
 // A workload at zero with a recorded original is still paused. The annotation
@@ -63,7 +65,8 @@ export function workloadOf(m: KubeObject): Workload {
             owner: ownerOf(m),
             ownerKind: ctl.kind,
             ownerName: ctl.name,
-            original: originalOf(m)
+            original: originalOf(m),
+            wakesTo: hibernated ? spec.instances : undefined
         };
     }
     const desired = spec.replicas == null ? 1 : spec.replicas; // unset means 1

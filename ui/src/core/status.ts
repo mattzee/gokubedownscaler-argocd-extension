@@ -49,6 +49,8 @@ export interface PauseStatus {
     nextWake: string;
     // When a timed pause ends, whether or not it starts again then.
     pauseEnds: string;
+    // When a resume ends, whether or not it pauses then.
+    resumeEnds: string;
     // Paused with no end, until someone resumes it or sends it back to the schedule:
     // force-downtime "true", or any pause on a namespace that only runs on demand.
     openEnded: boolean;
@@ -185,6 +187,7 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         comesDownAt: '',
         nextWake: '',
         pauseEnds: '',
+        resumeEnds: '',
         openEnded: false,
         runningPods: 0,
         otherPods: 0,
@@ -244,7 +247,9 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
             // On a namespace that only runs on demand, nothing starts it when this ends.
             if (st.hours === 'never') st.openEnded = true;
             else st.pauseEnds = iso(fd.to);
-            if (st.hours === 'read') st.nextWake = iso(fd.to);
+            // Its schedule takes over then, and may keep it paused for longer.
+            const up = nextUptimeStart(ws, fd.to);
+            if (up != null) st.nextWake = iso(up);
         } else if (fd.pinned && !fd.relative) {
             // "true" or "always": an open-ended pause.
             st.state = 'paused';
@@ -257,7 +262,11 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         st.onDemand = true;
         if (fu.absolute) {
             st.state = 'on-demand-up';
-            st.comesDownAt = iso(fu.to);
+            st.resumeEnds = iso(fu.to);
+            // Its schedule takes over then, and may keep it running for longer.
+            const down = nextScheduledDown(ws, fu.to);
+            // It looks a whole minute at a time, so it can land just before the end.
+            if (down != null) st.comesDownAt = iso(Math.max(down, fu.to));
         } else {
             st.state = 'pinned';
             st.warnings.push(`A setting keeps it running until someone clears it (force-uptime is "${fu.raw}").`);
