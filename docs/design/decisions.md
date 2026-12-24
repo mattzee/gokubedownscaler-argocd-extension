@@ -24,9 +24,9 @@ The extension acts on a Kubernetes Namespace, so it says so. Each screen names t
 
 "Apps" gets confused with Argo Applications, and "workloads" and "pods" are jargon. "Services" means the things that are running.
 
-## Accessible colours (agreed, not built yet)
+## Accessible colours
 
-Argo's exact palette fails WCAG AA in several places. We kept Argo's hues and picked a darker or lighter shade per theme so that each one reaches 4.5:1. This is the one place where we knowingly differ from Argo. The values are in [design-system.md](design-system.md).
+Argo's exact palette fails WCAG AA in several places. We kept Argo's hues and picked a darker or lighter shade per theme so that all text reaches 4.5:1. Status icons keep Argo's exact colours, with plain text beside them. This is the one place where we knowingly differ from Argo. The values are in [design-system.md](design-system.md).
 
 ## The Pause view is an icon, not a tab
 
@@ -41,13 +41,13 @@ The extension only writes annotations on the Namespace. GoKubeDownscaler scales 
 - Redis from the Opstree operator is paused by setting `redisreplication.opstreelabs.in/skip-reconcile` or `redissentinel.opstreelabs.in/skip-reconcile`, so the operator stops fighting the change. Then its child StatefulSets are scaled to zero. `clusterSize` is never changed.
 - A CloudNativePG database shows as "Paused" like every other service, even though CNPG itself calls this hibernation. People should only have to learn one word.
 
-## Services list in the flyout (agreed, not built yet)
+## Services list in the flyout
 
 We drew four ways to show services changing: status rows, progress bars, rows grouped by state, and one square per copy like Argo's Pods view. We chose status rows. They're the easiest for testers, new developers and product owners to read, and they use Argo's detail-row style. A rotating arrow marks a service that is changing, and every other row shows its current status icon.
 
 ![Services list ideas](images/services-list-ideas-light.png)
 
-## Who paused it (agreed, not built yet)
+## Who paused it
 
 People will ask "who paused my namespace?". We use only what Argo CD already provides:
 
@@ -65,6 +65,12 @@ A longer-term audit trail will be a separate pull request. This could be a proxy
 ## Counts for services run by an operator
 
 When the downscaler pauses a service, it records how many replicas it had in `downscaler/original-replicas`. For RabbitMQ that is on the operator's own resource. For Elasticsearch and Redis it is on the StatefulSets the operator runs. To show "0 of 3" for a paused service, the extension reads the operator's resource first, using the same Argo CD call it uses for Deployments, and uses the StatefulSet's count if there is none. It does this only while the operator's workloads are at zero, so a running namespace makes no extra calls. It needs no list of operators: any owner of a StatefulSet that carries the annotation works.
+
+## Running hours the panel can't read
+
+GoKubeDownscaler can take its hours from more places than the namespace: its own defaults, each service, and other annotations such as `downscaler/downtime`. The panel only reads `downscaler/uptime` on the namespace, in the full form with days and a timezone, or `always` or `never`. For anything else it says it can't read them, and shows Running or Paused by what is running. It never guesses that a namespace is pausing.
+
+A namespace that only runs on demand uses `downscaler/uptime: "never"`. GoKubeDownscaler then pauses it by itself when a resume runs out. We tried having the resume action write the pause that follows instead, and dropped it: the action can't see the downscaler's own defaults, so it could have kept a namespace paused through its running hours.
 
 ## Where the schedule is defined
 

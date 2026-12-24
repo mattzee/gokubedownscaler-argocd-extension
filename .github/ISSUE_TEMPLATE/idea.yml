@@ -1,0 +1,10 @@
+name: Idea or question
+description: Something you'd like it to do, or something that isn't clear
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What are you trying to do?
+      description: Tell us about the situation, not only the feature. It helps us find the right fix.
+    validations:
+      required: true

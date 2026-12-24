@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work, or the panel says something that isn't true
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: annotations
+    attributes:
+      label: The namespace's annotations
+      description: The ones that start with `downscaler/` and `namespace-pause/`.
+      render: yaml
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of the extension, Argo CD and GoKubeDownscaler.
+      placeholder: v0.2.0, Argo CD 3.5.2, GoKubeDownscaler 1.4.4
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors
+      description: Anything from the browser's console or the downscaler's logs. Remove anything private first.
+      render: text

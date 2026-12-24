@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/mattzee/gokubedownscaler-argocd-extension/security/advisories/new
+    about: Please report it privately.
+  - name: A problem with the scaling itself
+    url: https://github.com/caas-team/GoKubeDownscaler/issues
+    about: If GoKubeDownscaler does the wrong thing without this extension, ask there.

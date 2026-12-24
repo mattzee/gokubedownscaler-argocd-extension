@@ -80,7 +80,7 @@ Font Awesome 6 solid, the same set Argo uses.
 | Paused | `circle-pause` (Argo's Suspended health glyph) |
 | Running on schedule | `calendar-check` |
 | Running on demand | `clock` |
-| Pausing, Resuming, and a service that is stopping or starting | `arrows-rotate`, spinning (not built yet: the code uses `circle-notch`). It spins slower if the user has asked for reduced motion |
+| Pausing, Resuming, and a service that is stopping or starting | `arrows-rotate`, spinning. It spins slower if the user has asked for reduced motion |
 | A service that is running | `circle-check` |
 | Waiting for cluster space | `hourglass-half` |
 | Locked | `thumbtack` |

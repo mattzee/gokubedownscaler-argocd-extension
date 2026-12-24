@@ -33,13 +33,16 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Flyout, paused | START IT NOW FOR · START FOR 2H | RESUME IT NOW FOR (1h · 2h · 4h · End of day) · RESUME FOR 2H |
 | Flyout, on demand | EXTEND TO · EXTEND TO 2H | KEEP RUNNING FOR · KEEP RUNNING FOR 2H |
 | Exception card, paused | (none) | EXCEPTION TO THE SCHEDULE · Paused by `<user>`, or Paused by hand · Until 21:47 NZDT. Then it goes back to its schedule. With no end: Until someone resumes it. |
-| Exception card, started | (none) | EXCEPTION TO THE SCHEDULE · Started by `<user>`, or Started by hand · Until 21:47 NZDT. Then it goes back to its schedule. With no running hours: Then it pauses again. |
-| Exception card link | Park it now instead › | Put it back on its schedule › · with no running hours, once started: Pause it now › |
+| Exception card, started | (none) | EXCEPTION TO THE SCHEDULE · Started by `<user>`, or Started by hand · Until 21:47 NZDT. Then it goes back to its schedule. With running hours of never: Then it pauses again. With none set on the namespace: After that it may keep running, because no running hours are set on this namespace. |
+| Exception card link | Park it now instead › | Put it back on its schedule › · with running hours of never, or none set, once started: Pause it now › |
 | Conflict box | BOTH FORCE KEYS ARE SET · CLEAR BOTH WINDOWS | TWO SETTINGS CONFLICT · CLEAR BOTH SETTINGS. Text: Pause and keep-running are both set, so nothing will change until one is cleared. If you're not sure which to keep, clear both and it goes back to its normal schedule. |
 | Locked button | CLEAR FORCE VALUE | CLEAR THE SETTING |
-| Schedule row | Uptime · on demand only · — | Running hours · Every day, all day · Mon-Fri 07:00-19:00 · None, only on demand |
-| Flyout services list | (none) | SERVICES · rows: Stopping, Starting, Running, Paused, Waiting · count "2 of 2" · "28 more services, all running. Show all ›" · "Updates every 5 seconds." (not built yet) |
-| Flyout summary, steady | (none) | All 5 services are running. Show services › · All 5 services are paused. Show services › (not built yet) |
+| Schedule row | Uptime · on demand only · — | Running hours · Every day, all day · Mon-Fri 07:00-19:00 · None, only on demand (never) · Not set on this namespace · hours the panel can't read, as they are written |
+| Next change, when the panel can't read the hours | (none) | Not known |
+| Caption, hours it can't read | (none) | This panel can't read its running hours. · No running hours are set on this namespace. |
+| Saved, but the refresh failed | (none) | Saved, but the panel couldn't refresh: `<reason>` It tries again on its own. |
+| Flyout services list | (none) | SERVICES · rows: Stopping, Starting, Running, Paused, Waiting · count "2 of 2" · "28 more services, all running. Show all ›" · "Updates every 5 seconds." |
+| Flyout summary, steady | (none) | All 5 services are running. Show services › · All 5 services are paused. Show services › |
 | DEFINED IN, schedule in Git | (none) | Git (read only here) |
 | DEFINED IN, schedule set on the cluster | (none) | The cluster, not Git |
 | DEFINED IN, Argo CD can't show the Git copy | (none) | (row left out) |
@@ -51,7 +54,7 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Not turned on | Environment parking is not enabled for … | Pause is not turned on for namespace `<ns>`. To turn it on, add namespace-pause/enabled: "true" to the namespace in Git. |
 | Argo CD Actions menu | Park now · Start (on demand) · Clear on-demand window | Pause now · Resume now · Back to normal schedule |
 
-## Who paused it (not built yet)
+## Who paused it
 
 | Where | Before | Now |
 | --- | --- | --- |
@@ -68,8 +71,8 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | --- | --- | --- | --- |
 | Argo action ids | park, start, clear | pause, resume, clear (RBAC action//Namespace/pause, /resume) | In code |
 | Opt-in annotation | environment-parking/enabled | namespace-pause/enabled; old key still read for one release | In code |
-| Colours | Argo exact (fail AA in places) | Accessible shades of the same hues (see design-system.md) | Agreed, not built yet |
+| Colours | Argo exact (fail AA in places) | Accessible shades of the same hues (see design-system.md) for text. Status icons use Argo's own | In code |
 | Repo, registration id and extension name | Repo argocd-extension-parking, registration id environment-parking, extension name parking (installer and X-Argo-Extension header) | Repo gokubedownscaler-argocd-extension. The registration id and extension name are unchanged for now. Planned: one breaking release that changes both | Repo done, the rest later |
 | Downscaler annotations | downscaler/force-uptime, force-downtime, uptime | unchanged (upstream API) | Keep |
-| Who paused it | none | Argo CD's own ResourceActionRan event (name + time, kept about 1h; also in its audit log). When: start of the force-downtime window, already written. Nothing new stored. Longer-term audit: a separate PR | Agreed, not built yet |
+| Who paused it | none | Argo CD's own ResourceActionRan event (name + time, kept about 1h; also in its audit log). When: start of the force-downtime window, already written. Nothing new stored. Longer-term audit: a separate PR | In code |
 | GoKubeDownscaler | (n/a) | No change. GoKubeDownscaler knows nothing about this extension, so it never mentions pause or parking. It stays on its own uptime and downtime terms | Keep |
