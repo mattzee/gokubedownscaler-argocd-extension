@@ -5,17 +5,17 @@
 #   make smoke     pause, resume and clear through the Argo CD API, on both demos
 #   make e2e       pause and resume by clicking the extension in Argo CD,
 #                  checking the fork demo's real pods, data services included,
-#                  drain and come back, while the upstream demo goes through
-#                  running hours, on demand, conflicts and failures. Headless;
-#                  HEADED=1 opens a browser for each demo and slows each step
+#                  drain and come back, while the small demos go through running
+#                  hours, on demand, conflicts and failures, one test each.
+#                  Headless; HEADED=1 opens a browser for each and slows each step
 #                  down so you can watch (PWSLOWMO=ms, default 400)
 #   make test      the whole cycle: up, smoke, e2e, then down even if a test
 #                  fails. KEEP=1 leaves the e2e setup running afterwards
 #   make clean     remove the demos and both downscalers, but keep Argo CD and the operators
 #   make down      the same, and remove Argo CD too
 #   make status | logs
-#   make purge     remove everything the e2e setup installed, delete-first, and print
-#                  an inventory proving the cluster is clean of it
+#   make purge     remove everything the e2e setup installed, and every other Argo CD
+#                  Application and argoproj.io CRD on the cluster, then list what is left
 #
 # What `up` brings up, in order (each is also a target of its own):
 #   registry     a registry:2 on localhost:5000, reused if one already answers
@@ -30,13 +30,14 @@
 #                the ones on the cluster, and if any is missing it runs
 #                GoKubeDownscaler's own setup (E2E_SETUP_ONLY=operators) from
 #                DOWNSCALER_DIR, so both projects share them (see operators.sh)
-#   demo         the demo chart, pushed to the registry; the dev project and
-#                three Applications: pause-demo-upstream, pause-demo-fork
-#                (opted in) and pause-demo-optout (not opted in)
+#   demo         the demo chart, pushed to the registry; the dev project and its
+#                Applications: pause-demo-fork and SMALL_DEMOS small ones
+#                (pause-demo-upstream, pause-demo-upstream-2, ...), all opted in,
+#                and pause-demo-optout (not opted in)
 #   downscalers  stock GoKubeDownscaler (public chart and image) for the
-#                upstream demo, and the fork for the fork demo, built from
+#                upstream demos, and the fork for the fork demo, built from
 #                DOWNSCALER_REPO at DOWNSCALER_REF (or DOWNSCALER_DIR). Each is
-#                limited to its own namespace, so both run side by side
+#                limited to its own namespaces, so both run side by side
 #
 # Settings:
 #   KUBE_CONTEXT=docker-desktop|kind-<name>   the cluster to use
@@ -44,6 +45,7 @@
 #   EXT=local|release       local build, or a published release (TAG=v0.1.0)
 #   DATATIER=1|0            data services in the fork demo, from GoKubeDownscaler's
 #                           sample namespace (test/e2e/testdata/namespace.yaml)
+#   SMALL_DEMOS=6           small demos, and so how many browser tests run at once
 #   DOWNSCALER_REPO, DOWNSCALER_REF   the fork's git repository and branch
 #   DOWNSCALER_DIR=<path>   build from a local checkout instead
 #
@@ -99,7 +101,11 @@ ARGO_SERVICE   := --set server.service.type=NodePort --set server.service.nodePo
 REGISTRY_POD   := pause-rig-registry:5000
 endif
 
-DEMOS          := upstream fork optout
+# The browser tests each need a small demo to themselves, so there is one for each
+# test that runs at once.
+SMALL_DEMOS    ?= 6
+UPSTREAM_DEMOS := upstream $(patsubst %,upstream-%,$(wordlist 2,$(SMALL_DEMOS),1 2 3 4 5 6 7 8 9 10))
+DEMOS          := $(UPSTREAM_DEMOS) fork optout
 # The fork demo's data services are GoKubeDownscaler's sample namespace, so the
 # demo chart's version covers that file too.
 DATATIER_SRC   := $(DOWNSCALER_DIR)/test/e2e/testdata/namespace.yaml
@@ -292,12 +298,13 @@ downscalers: context
 	@for d in $(DEMOS); do $(KUBECTL) create namespace pause-demo-$$d --dry-run=client -o yaml | $(KUBECTL) apply -f - >/dev/null; done
 	@$(MAKE) --no-print-directory downscaler-upstream downscaler-fork
 
+downscaler-upstream: export UPSTREAM_NS = $(strip $(UPSTREAM_DEMOS:%=pause-demo-%))
 downscaler-upstream: context
 	@$(call helm_adopt,rig-downscaler-upstream,rig-downscaler-upstream)
 	@$(call chart_app,downscaler-upstream,$(UPSTREAM_REPO),go-kube-downscaler,$(UPSTREAM_VERSION),rig-downscaler-upstream,rig-downscaler-upstream,\
-	  load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/upstream.yaml") * {"constrainedNamespaces": ["pause-demo-upstream"]})
+	  load("$(HERE)/downscaler/common.yaml") * load("$(HERE)/downscaler/upstream.yaml") * {"constrainedNamespaces": (strenv(UPSTREAM_NS) | split(" "))})
 	@$(call app_wait,downscaler-upstream,60)
-	@echo "downscaler: stock $(UPSTREAM_VERSION) scales pause-demo-upstream"
+	@echo "downscaler: stock $(UPSTREAM_VERSION) scales $(UPSTREAM_DEMOS:%=pause-demo-%)"
 
 fork-image: registry
 	@test -f $(DOWNSCALER_DIR)/build/kubedownscaler/Dockerfile || { echo "DOWNSCALER_DIR=$(DOWNSCALER_DIR) is not a GoKubeDownscaler checkout"; exit 1; }
@@ -355,7 +362,7 @@ smoke: context
 # Save real Argo CD API responses as fixtures for the e2e fake.
 # The browser tests: Chromium clicks PAUSE and RESUME in the extension on the fork
 # demo, and kubectl checks every pod, data tier included, drains and comes back.
-# Beside it, the upstream demo goes through every other situation: running hours, on
+# Beside it, the small demos go through every other situation: running hours, on
 # demand, conflicts and failures. The tests are in ui/test/e2e and use the ui's
 # Playwright, installed on the first run.
 HEADED ?=
@@ -366,7 +373,7 @@ HEADED ?=
 WANT_UP := $(if $(filter 1,$(DATATIER)),12,5)
 e2e: context
 	@cd $(ROOT)/ui && { [ -d node_modules/@playwright/test ] || { npm ci --no-audit --no-fund --silent && npx playwright install chromium; }; }
-	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KUBE_CONTEXT) WANT_UP=$(WANT_UP) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
+	@cd $(ROOT)/ui && ARGO_URL=$(ARGO_URL) KUBE_CONTEXT=$(KUBE_CONTEXT) WANT_UP=$(WANT_UP) SMALL_DEMOS=$(SMALL_DEMOS) HEADED=$(HEADED) $(KEEPAWAKE) npm run --silent test:e2e
 
 # The whole cycle. down runs even when a step fails, unless KEEP=1; the exit
 # code is the first failure's.
@@ -419,4 +426,4 @@ endif
 # the demos, their namespaces, CRDs, webhooks, cluster roles and bindings, the
 # registry and kind helper containers the e2e setup started, and e2e-setup/.build. Anything else stays.
 purge: context
-	@KUBE_CONTEXT=$(KUBE_CONTEXT) ARGO_NS=$(ARGO_NS) bash $(HERE)/purge.sh
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) ARGO_NS=$(ARGO_NS) DEMO_NS="$(DEMOS:%=pause-demo-%)" bash $(HERE)/purge.sh

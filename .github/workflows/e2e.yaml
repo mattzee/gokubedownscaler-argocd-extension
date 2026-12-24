@@ -29,6 +29,7 @@ jobs:
     env:
       KIND_CLUSTER: pause-e2e
       KUBE_CONTEXT: kind-pause-e2e
+      SMALL_DEMOS: 4 # a smaller machine than a laptop, so fewer tests at once
       # The GoKubeDownscaler to test against. A fixed commit, so a change there
       # can't break this repo's tests.
       DOWNSCALER_REPO: https://github.com/mattzee/GoKubeDownscaler.git

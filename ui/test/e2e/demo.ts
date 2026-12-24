@@ -62,7 +62,21 @@ export function demo(ns: string, size: number) {
                     return {ok: p.total === 0, total: p.total, left: p.names};
                 },
                 timeoutMs
-            )
+            ),
+        // Watches for over two of the downscaler's 30-second looks, to be sure it leaves
+        // the namespace as it is.
+        stays: async (want: 'up' | 'down') => {
+            const watched = Date.now() + 75_000;
+            await until(
+                `${ns}: stays ${want}`,
+                () => {
+                    const p = pods();
+                    if (want === 'up' ? p.ready < size : p.total > 0) throw new Error(`${ns} did not stay ${want}: ${JSON.stringify(p)}`);
+                    return {ok: Date.now() >= watched, ready: p.ready};
+                },
+                90_000
+            );
+        }
     };
 }
 
@@ -114,6 +128,18 @@ export async function expectCard(page: Page, title: string, text: string | RegEx
     await expect(card).toContainText(text);
     await expect(card.getByRole('button', {name: /Put it back on its schedule/})).toBeVisible();
 }
+
+// The shortest time the flyout offers is an hour, so this changes the end of the next
+// pause or resume on its way to Argo CD. The action and everything after it are real.
+export const endsAt = (page: Page, end: number) =>
+    page.route(
+        '**/resource/actions/v2',
+        route => {
+            const body = JSON.parse(route.request().postData() || '{}');
+            return route.continue({postData: JSON.stringify({...body, resourceActionParameters: [{name: 'until', value: String(Math.floor(end / 1000))}]})});
+        },
+        {times: 1}
+    );
 
 // Clicks the first button in the open flyout whose name matches.
 export async function clickAction(page: Page, name: RegExp) {

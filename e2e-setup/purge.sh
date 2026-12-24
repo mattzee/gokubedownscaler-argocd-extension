@@ -2,9 +2,12 @@
 # Remove everything the e2e setup installs, back to a clean slate, then prove it.
 # Run it with `make -C e2e-setup purge`.
 #
-# Only the e2e setup's own objects go, named exactly: its namespaces, its Helm
-# releases, the Argo CD API group, and objects labelled with the e2e setup's release
-# names. Everything else in the cluster stays, including the data-tier
+# Careful: this deletes EVERY Argo CD Application on the cluster, with what they
+# deployed, and every CRD in the argoproj.io group, so Argo Rollouts and Workflows
+# too. Only use it on a cluster where the e2e setup is the only thing using Argo.
+#
+# Apart from that, only the setup's own namespaces, Helm releases and labelled
+# objects go. Everything else in the cluster stays, including the data-tier
 # operators, their CRDs and the databases they run in other namespaces: the e2e setup
 # uses those but never installs or removes them (see operators.sh).
 #
@@ -19,7 +22,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 k() { kubectl --context "$KUBE_CONTEXT" "$@"; }
 step() { printf '\n%s\n' "$*"; }
 
-DEMO_NS="pause-demo-upstream pause-demo-fork pause-demo-optout"
+DEMO_NS=${DEMO_NS:?run this with make -C e2e-setup}
 DOWNSCALER_NS="rig-downscaler-upstream rig-downscaler-fork"
 # Helm release names the e2e setup installs (directly or through Argo CD).
 RELEASES="argocd rig-downscaler-upstream rig-downscaler-fork"
@@ -65,7 +68,7 @@ done
 
 step "3. downscalers and demos: Applications, then namespaces"
 if have_argo; then
-  for a in downscaler-upstream downscaler-fork pause-demo-upstream pause-demo-fork pause-demo-optout; do
+  for a in downscaler-upstream downscaler-fork $DEMO_NS; do
     delete_app "$a" && echo "   application $a"
   done
 fi

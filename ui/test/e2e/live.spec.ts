@@ -80,6 +80,6 @@ test('pause, resume and go back to the schedule by clicking the extension in Arg
         expect(annotations).not.toHaveProperty([FORCE_UP]);
         expect(annotations).not.toHaveProperty([FORCE_DOWN]);
         await expect(await openApp(page, APP)).toContainText(/On schedule/, {timeout: 60_000});
-        await ns.allReady(60_000);
+        await ns.stays('up');
     });
 });

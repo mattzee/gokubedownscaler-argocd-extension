@@ -1,4 +1,5 @@
 import {defineConfig, devices} from '@playwright/test';
+import {SMALL_DEMOS} from './cluster';
 
 // End-to-end tests: real Argo CD, the real extension and real downscalers on
 // a local cluster. They need the e2e setup, brought up once with
@@ -18,8 +19,8 @@ export default defineConfig({
     testDir: '.',
     testMatch: '*.spec.ts',
     projects: [{name: 'e2e · needs the e2e setup'}],
-    // One for each demo: live.spec.ts uses the fork's, scenarios.spec.ts the stock one's.
-    workers: 2,
+    // Each scenario has a small demo to itself, so there are as many as there are small demos.
+    workers: SMALL_DEMOS,
     // The html report has a picture of every screen, under the test that reached it.
     reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
     outputDir: '../../../reports/e2e-files',
