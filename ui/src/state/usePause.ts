@@ -36,11 +36,16 @@ export function usePause(application: Application) {
     statusRef.current = status;
     // Synchronous in-flight flag for the re-entry guard in act().
     const busyRef = React.useRef(false);
+    // Counts actions starting and finishing. A refresh that one overtook would put
+    // the old state back, so its answer is dropped.
+    const actionRef = React.useRef(0);
 
     const refresh = React.useCallback(() => {
         setError(null);
+        const asked = actionRef.current;
         getStatus(appRef.current)
             .then(s => {
+                if (asked !== actionRef.current) return;
                 // Retire an ok/warn banner once the state it described has moved
                 // on, so it stays long enough to read but never lingers.
                 setNotice(n => {
@@ -77,12 +82,14 @@ export function usePause(application: Application) {
         // double-click fire two mutations. The ref flips synchronously.
         if (busyRef.current) return;
         busyRef.current = true;
+        actionRef.current++;
         const before: Partial<PauseStatus> = statusRef.current || {};
         setBusy(true);
         setError(null);
         setNotice({kind: 'busy', text: 'Applying…'});
         fn(appRef.current, before)
             .then(after => {
+                actionRef.current++;
                 setStatus(after);
                 const fuBefore = before.forceUptime || '';
                 const fdBefore = before.forceDowntime || '';
@@ -119,6 +126,10 @@ export function usePause(application: Application) {
                     // lost, so the action may have run. Say so, and read the state.
                     setNotice({kind: 'warn', text: `${err.message} The change may still have gone through. This panel updates on its own.`});
                     refreshRef.current();
+                    return;
+                }
+                if (err.saved) {
+                    setNotice({kind: 'warn', text: `Saved, but the panel couldn't refresh: ${err.message} It tries again on its own.`, atState: before.state});
                     return;
                 }
                 setError(err.message);

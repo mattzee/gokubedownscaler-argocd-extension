@@ -42,7 +42,7 @@ module.exports = (_env, argv) => {
     },
     devtool: isProd ? false : "source-map",
     performance: {
-      // The bundle must stay under 60 KB (plan §7).
+      // The bundle must stay under 60 KB, as every Argo CD page loads it.
       maxAssetSize: 60 * 1024,
       maxEntrypointSize: 60 * 1024,
       hints: isProd ? "error" : false,

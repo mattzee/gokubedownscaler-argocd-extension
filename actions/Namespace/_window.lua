@@ -1,5 +1,5 @@
 -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
--- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
+-- in UTC, which is the format its absoluteTimeSpanRegex accepts.
 -- Presets only; a free-form duration would let a typo pause something for a
 -- year. os.time/os.date are the only os functions the sandbox exposes.
 --

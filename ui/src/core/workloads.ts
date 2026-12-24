@@ -85,6 +85,8 @@ export const byKindName = (a: Workload, b: Workload): number => (a.kind === b.ki
 
 export interface PodCounts {
     runningPods: number;
+    // Running pods of a DaemonSet or a Job, which aren't services and don't stop with them.
+    otherPods: number;
     pendingPods: number;
     unschedulablePods: number;
 }
@@ -100,11 +102,17 @@ const info = (node: ResourceNode, name: string): string => {
     return i ? i.value || '' : '';
 };
 
+const notAService = (p: ResourceNode): boolean => (p.parentRefs || []).some(r => r.kind === 'DaemonSet' || r.kind === 'Job');
+
 export function podCounts(pods: ResourceNode[] | null | undefined): PodCounts {
-    const c: PodCounts = {runningPods: 0, pendingPods: 0, unschedulablePods: 0};
+    const c: PodCounts = {runningPods: 0, otherPods: 0, pendingPods: 0, unschedulablePods: 0};
     (pods || []).forEach(p => {
         const reason = info(p, 'Status Reason');
         if (FINISHED.test(reason)) return; // a Terminating pod still counts while it drains
+        if (notAService(p)) {
+            c.otherPods++;
+            return;
+        }
         c.runningPods++;
         if (PENDING.test(reason)) {
             c.pendingPods++;

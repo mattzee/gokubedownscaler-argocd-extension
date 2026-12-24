@@ -67,12 +67,7 @@ export function Flyout({application}: FlyoutProps) {
             </span>
         </div>
     );
-    const primaryText =
-        p.primary === 'resume' && (p.phase === 'paused' || p.phase === 'ondemand')
-            ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase()
-            : p.primary === 'pause'
-              ? pauseLabel(pause)
-              : p.actionLabel;
+    const primaryText = p.primary === 'resume' ? `${p.actionLabel} ${forOrUntil(chosen)} ${chosen}`.toUpperCase() : p.primary === 'pause' ? pauseLabel(pause) : p.actionLabel;
     const listing = p.listServices || showServices;
 
     return (

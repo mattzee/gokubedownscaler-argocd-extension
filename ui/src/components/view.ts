@@ -87,14 +87,19 @@ export function phaseOf(state: string | undefined): Phase {
 // A time, with the day when it isn't today.
 const timeOrDay = (at: string, now: number, zone: string): string => (Date.parse(at) <= endOfDay(now, zone) ? zonedTimeText(at, zone) : zonedDayText(at, zone));
 
+const hoursUnknown = (status: ViewInput): boolean => status.hours === 'unset' || status.hours === 'unreadable';
+
 function exceptionOf(status: ViewInput, now: number, zone: string): ExceptionView | null {
-    const hasHours = !!status.uptime;
+    const hasHours = !!status.uptime && status.hours !== 'never';
+    const unset = status.hours === 'unset';
     if (status.exception === 'paused') {
         return {
             color: C.paused,
             icon: 'fa-pause-circle',
             title: status.pausedBy ? `Paused by ${status.pausedBy}` : 'Paused by hand',
-            text: status.openEnded ? 'Until someone resumes it.' : `Until ${timeOrDay(status.nextWake || '', now, zone)}.${hasHours ? ' Then it goes back to its schedule.' : ''}`,
+            text: status.openEnded
+                ? 'Until someone resumes it.'
+                : `Until ${timeOrDay(status.pauseEnds || status.nextWake || '', now, zone)}.${hasHours ? ' Then it goes back to its schedule.' : ''}`,
             link: hasHours ? 'Put it back on its schedule ›' : '',
             action: 'clear'
         };
@@ -104,9 +109,21 @@ function exceptionOf(status: ViewInput, now: number, zone: string): ExceptionVie
             color: C.success,
             icon: 'fa-clock',
             title: status.resumedBy ? `Started by ${status.resumedBy}` : 'Started by hand',
-            text: `Until ${timeOrDay(status.comesDownAt || '', now, zone)}. ${hasHours ? 'Then it goes back to its schedule.' : 'Then it pauses again.'}`,
+            text: `Until ${timeOrDay(status.comesDownAt || '', now, zone)}. ${hasHours ? 'Then it goes back to its schedule.' : unset ? 'After that it may keep running, because no running hours are set on this namespace.' : 'Then it pauses again.'}`,
             link: hasHours ? 'Put it back on its schedule ›' : 'Pause it now ›',
             action: hasHours ? 'clear' : 'pause'
+        };
+    }
+    if (status.planned) {
+        const {action, from, to, repeats} = status.planned;
+        const when = (ms: number) => zonedDayText(new Date(ms).toISOString(), zone);
+        return {
+            color: action === 'pause' ? C.paused : C.success,
+            icon: action === 'pause' ? 'fa-pause-circle' : 'fa-clock',
+            title: action === 'pause' ? 'Pause planned' : 'Resume planned',
+            text: `From ${when(from)} until ${when(to)}${repeats ? ', and again after that' : ''}.${hasHours ? ' Until then it follows its schedule.' : ''}`,
+            link: action === 'pause' ? 'Cancel the planned pause ›' : 'Cancel the planned resume ›',
+            action: 'clear'
         };
     }
     return null;
@@ -114,6 +131,7 @@ function exceptionOf(status: ViewInput, now: number, zone: string): ExceptionVie
 
 // What the schedule does next: "19:00 NZDT, pauses", "Mon, 07:00 NZDT, starts again".
 function scheduleNextOf(status: ViewInput, now: number, zone: string): string {
+    if (hoursUnknown(status)) return 'Not known';
     const at = status.scheduleChange;
     if (!at) return 'None';
     return status.scheduledUp ? `${timeOrDay(at, now, zone)}, pauses` : `${zonedDayText(at, zone)}, starts again`;
@@ -135,7 +153,9 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
         // No transition recorded: infer pausing from the pod count.
         phase = 'pausing';
     }
-    const comesDown = status.comesDownAt ? zonedTimeText(status.comesDownAt, zone) : '';
+    // With the day when it isn't today: "19:00 NZDT", "Sat, 10:00 NZDT".
+    const comesDown = status.comesDownAt ? timeOrDay(status.comesDownAt, now, zone) : '';
+    const pausesAt = comesDown && comesDown.includes(',') ? comesDown : `at ${comesDown}`;
     const wake = status.nextWake ? zonedDayText(status.nextWake, zone) : '';
     const warn0 = (status.warnings && status.warnings[0]) || '';
     const since = status.since || '';
@@ -144,6 +164,12 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
     const rows: ServiceRow[] = status.services || [];
     const who = status.pausedBy || '';
     const bySchedule = !!status.bySchedule;
+    const unknownHours = hoursUnknown(status);
+    const why = status.hours === 'unset' ? 'No running hours are set on this namespace' : "This panel can't read its running hours";
+    const resumeNote = status.hours === 'unset' ? 'Ready in about three minutes.' : 'Ready in about three minutes. It pauses again when the time is up.';
+    // A DaemonSet's pods, for example, which the services list doesn't show.
+    const others = status.otherPods || 0;
+    const stillRunning = others ? ` ${others === 1 ? '1 pod that is' : `${others} pods that are`} not part of a service ${others === 1 ? 'is' : 'are'} still running.` : '';
     const sinceDay = since ? zonedDayText(since, zone) : '';
 
     const base: PhaseView = {
@@ -185,13 +211,28 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
     const pauseDefault = wakeAhead ? UNTIL_WAKE : '2h';
     const pauseNote = 'Pausing stops every service in this namespace.';
 
+    if (phase === 'scheduled' && unknownHours) {
+        return Object.assign(base, {
+            color: C.success,
+            icon: 'fa-circle-check',
+            label: 'Running',
+            sub: `${why}.`,
+            detail: `${why}, so it can't say when it next pauses.`,
+            nextTransition: 'Not known',
+            actionLabel: 'PAUSE',
+            primary: 'pause',
+            pauseOptions,
+            pauseDefault,
+            pauseNote
+        });
+    }
     if (phase === 'scheduled') {
         return Object.assign(base, {
             color: C.success,
             icon: 'fa-calendar-check',
             label: 'Running',
-            sub: comesDown ? `On schedule · pauses at ${comesDown}` : 'On schedule, always running',
-            detail: comesDown ? `Running on its normal schedule. Pauses at ${comesDown}.` : 'Running on its normal schedule, which never pauses it.',
+            sub: comesDown ? `On schedule · pauses ${pausesAt}` : 'On schedule, always running',
+            detail: comesDown ? `Running on its normal schedule. Pauses ${pausesAt}.` : 'Running on its normal schedule, which never pauses it.',
             nextTransition: comesDown ? `${comesDown}, pauses` : 'None',
             actionLabel: 'PAUSE',
             primary: 'pause',
@@ -205,9 +246,13 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
             color: C.success,
             icon: 'fa-clock',
             label: 'Running on demand',
-            sub: comesDown ? `Until ${comesDown}, then pauses` : 'Running outside its schedule',
-            detail: comesDown ? `Kept running until ${comesDown}, then it pauses.` : 'Kept running outside its normal schedule.',
-            nextTransition: comesDown ? `${comesDown}, pauses` : 'None',
+            sub: comesDown ? (unknownHours ? `Until ${comesDown}` : `Until ${comesDown}, then pauses`) : 'Running outside its schedule',
+            detail: comesDown
+                ? unknownHours
+                    ? `Kept running until ${comesDown}.`
+                    : `Kept running until ${comesDown}, then it pauses.`
+                : 'Kept running outside its normal schedule.',
+            nextTransition: unknownHours ? 'Not known' : comesDown ? `${comesDown}, pauses` : 'None',
             showResume: true,
             resumeTitle: 'KEEP RUNNING FOR',
             resumeNote: 'Counts from now, not from the current end time.',
@@ -246,8 +291,13 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
             label: 'Resuming',
             sub: capacity ? 'Waiting for the cluster to start a service.' : ready,
             detail: ready + startedSentence + stuckSentence,
-            nextTransition: comesDown ? `${comesDown}, pauses` : 'None',
-            primary: 'none'
+            nextTransition: unknownHours ? 'Not known' : comesDown ? `${comesDown}, pauses` : 'None',
+            // One service that never gets ready must not stop anyone pausing the rest.
+            actionLabel: 'PAUSE',
+            primary: 'pause',
+            pauseOptions,
+            pauseDefault,
+            pauseNote
         });
     }
     if (phase === 'pausing') {
@@ -261,8 +311,13 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
             label: 'Pausing',
             sub: what,
             detail: what + startedSentence,
-            nextTransition: wake ? `${wake}, starts again` : 'None',
-            primary: 'none'
+            nextTransition: unknownHours ? 'Not known' : wake ? `${wake}, starts again` : 'None',
+            // Something that never stops must not leave anyone unable to start it again.
+            showResume: true,
+            resumeTitle: 'RESUME IT NOW FOR',
+            resumeNote,
+            actionLabel: 'RESUME',
+            primary: 'resume'
         });
     }
     if (phase === 'unknown') {
@@ -272,8 +327,9 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
             label: 'Unknown',
             sub: "This panel can't read its current state.",
             detail: "This panel can't tell whether the namespace is running or paused. Check the namespace in Argo CD.",
-            nextTransition: 'None',
-            scheduleNext: 'None',
+            nextTransition: 'Not known',
+            scheduleNext: 'Not known',
+            servicesSummary: '',
             primary: 'none'
         });
     }
@@ -288,19 +344,22 @@ export function view(status: ViewInput, now: number = Date.now(), zone: string =
                 ? `Paused by ${who} until someone resumes it.`
                 : 'Paused until someone resumes it.'
             : [bySchedule ? '' : byName, wake ? `Starts again ${wake}.` : bySchedule ? '' : 'Resume it when you need it.'].filter(Boolean).join(' '),
-        detail: status.openEnded
-            ? 'All services are stopped until someone resumes it.'
-            : bySchedule
-              ? wake
-                  ? `Outside its running hours. Starts again ${wake}.`
-                  : 'Outside its running hours.'
-              : wake
-                ? `All services are stopped. Starts again ${wake}.`
-                : 'All services are stopped. Its schedule never starts them, so resume it when you need it.',
-        nextTransition: status.openEnded ? 'None' : wake ? `${wake}, starts again` : 'None',
+        detail:
+            (status.openEnded
+                ? 'All services are stopped until someone resumes it.'
+                : bySchedule
+                  ? wake
+                      ? `Outside its running hours. Starts again ${wake}.`
+                      : 'Outside its running hours.'
+                  : wake
+                    ? `All services are stopped. Starts again ${wake}.`
+                    : unknownHours
+                      ? `All services are stopped. ${why}, so it can't say when they start again. Resume it when you need it.`
+                      : 'All services are stopped. Its schedule never starts them, so resume it when you need it.') + stillRunning,
+        nextTransition: unknownHours ? 'Not known' : status.openEnded ? 'None' : wake ? `${wake}, starts again` : 'None',
         showResume: true,
         resumeTitle: 'RESUME IT NOW FOR',
-        resumeNote: 'Ready in about three minutes. It pauses again when the time is up.',
+        resumeNote,
         actionLabel: 'RESUME',
         primary: 'resume'
     });

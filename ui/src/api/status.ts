@@ -131,9 +131,9 @@ export async function getStatus(app: Application): Promise<PauseStatus> {
         ownerOriginals: originals,
         events,
         scheduleSource: source,
+        missedServices: missed,
         now
     });
-    st.missedServices = missed;
     return st;
 }
 
@@ -143,8 +143,19 @@ function presetParams(status: Partial<PauseStatus> | null | undefined, code: str
     return code === 'eod' ? {until: Math.floor(endOfDay(Date.now(), (status && status.timezone) || viewerZone()) / 1000)} : {duration: code || '1h'};
 }
 
+// Runs an action and reads the result back. If only the read fails, the error says
+// the action was saved, so nobody thinks it failed and does it again.
+async function actAndRead(app: Application, action: string, params?: ActionParams): Promise<PauseStatus> {
+    await runAction(app, action, params);
+    try {
+        return await getStatus(app);
+    } catch (err) {
+        throw Object.assign(new Error((err as Error).message, {cause: err}), {saved: true});
+    }
+}
+
 export function doResume(app: Application, status: Partial<PauseStatus> | null | undefined, code: string): Promise<PauseStatus> {
-    return runAction(app, 'resume', presetParams(status, code)).then(() => getStatus(app));
+    return actAndRead(app, 'resume', presetParams(status, code));
 }
 
 // Pause until the schedule next resumes the namespace ("wake"), for a preset, or
@@ -161,10 +172,10 @@ export function doPause(app: Application, status: Partial<PauseStatus> | null | 
     } else {
         params = presetParams(status, code);
     }
-    return runAction(app, 'pause', params).then(() => getStatus(app));
+    return actAndRead(app, 'pause', params);
 }
 
-export const doClear = (app: Application): Promise<PauseStatus> => runAction(app, 'clear').then(() => getStatus(app));
+export const doClear = (app: Application): Promise<PauseStatus> => actAndRead(app, 'clear');
 
 // Synchronous, and only the Application to go on. Pause needs the Namespace
 // declared in the Application (it is the resource the actions run on), so offer

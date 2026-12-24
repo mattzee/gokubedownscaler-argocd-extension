@@ -12,22 +12,26 @@ export interface UptimeWindow {
     to: number;
     tz: string;
     raw: string;
+    // "always" or "never", which have no zone of their own.
+    fixed?: boolean;
 }
 
-// The downscaler's relative timespan, "Mon-Fri 08:00-20:00 Pacific/Auckland",
-// comma-separated for several. It answers "when does it next come up" for the
+// The downscaler's relative timespan, "Mon-Fri 08:00-20:00 Pacific/Auckland", or
+// "always" or "never", comma-separated for several. The downscaler fills in missing
+// days or a missing timezone from its own settings, which we can't see, so those
+// can't be read here. Neither can its one-off spans between two dates. It answers "when does it next come up" for the
 // display, and also sets the `until` that pause-now writes. The downscaler, not
 // this parser, decides scaling.
 function parseDays(s: string): [number, number] {
     const parts = s.toLowerCase().split('-');
-    if (parts.length > 2 || !(parts[0] in WEEKDAYS) || (parts[1] !== undefined && !(parts[1] in WEEKDAYS))) {
+    if (parts.length !== 2 || !(parts[0] in WEEKDAYS) || !(parts[1] in WEEKDAYS)) {
         throw new Error(`bad weekday range "${s}"`);
     }
-    return [WEEKDAYS[parts[0]], WEEKDAYS[parts[parts.length - 1]]];
+    return [WEEKDAYS[parts[0]], WEEKDAYS[parts[1]]];
 }
 
 function parseHM(s: string): number {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+    const m = /^(\d{2}):(\d{2})$/.exec(s);
     if (!m) throw new Error(`bad time "${s}"`);
     const h = +m[1],
         mi = +m[2];
@@ -37,6 +41,9 @@ function parseHM(s: string): number {
 }
 
 function parseSpan(s: string): UptimeWindow {
+    const all = {dayStart: 0, dayEnd: 6, from: 0, tz: 'UTC', raw: s, fixed: true};
+    if (/^(always|true)$/i.test(s)) return {...all, to: 24 * 60};
+    if (/^(never|false)$/i.test(s)) return {...all, to: 0};
     const f = s.split(/\s+/);
     if (f.length !== 3) throw new Error(`expected 'Days HH:MM-HH:MM TZ', got "${s}"`);
     const [dayStart, dayEnd] = parseDays(f[0]);
@@ -56,7 +63,9 @@ const dayInRange = (d: number, a: number, b: number): boolean => (a <= b ? d >= 
 
 function covers(w: UptimeWindow, ms: number): boolean {
     const l = local(w.tz, ms);
-    return dayInRange(l.dow, w.dayStart, w.dayEnd) && l.mins >= w.from && l.mins < w.to;
+    // Past midnight, "22:00-06:00", the downscaler checks the day it is now.
+    const inHours = w.from > w.to ? l.mins >= w.from || l.mins < w.to : l.mins >= w.from && l.mins < w.to;
+    return inHours && dayInRange(l.dow, w.dayStart, w.dayEnd);
 }
 
 export const isUp = (ws: UptimeWindow[], ms: number): boolean => ws.some(w => covers(w, ms));
@@ -99,6 +108,9 @@ export function lastScheduledChange(ws: UptimeWindow[], at: number): number | nu
     return null;
 }
 
+// Running hours of "never": it only runs when someone resumes it.
+export const neverUp = (ws: UptimeWindow[]): boolean => ws.length > 0 && ws.every(w => w.fixed && w.to === 0);
+
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const clock = (mins: number): string => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
@@ -112,7 +124,8 @@ export function runningHours(uptime: string): string {
     } catch {
         return uptime;
     }
-    if (!ws.length) return 'None, only on demand';
+    if (!ws.length) return 'Not set on this namespace';
+    if (neverUp(ws)) return 'None, only on demand';
     const oneZone = ws.every(w => w.tz === ws[0].tz);
     return ws
         .map(w => {

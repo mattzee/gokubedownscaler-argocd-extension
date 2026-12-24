@@ -6,7 +6,7 @@
 # context: only the `argocd` binary (the CLI's version must match the server's
 # Lua sandbox, 3.5.x). Runs every case and exits non-zero if any failed.
 #
-#   bash local/argocd/actions/test/run.sh   (or: make -C local test-actions)
+#   make test-actions
 #
 # What is covered:
 #   discovery  - which actions show, and whether they are greyed out, per fixture

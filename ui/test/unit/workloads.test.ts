@@ -25,5 +25,10 @@ test('workloadOf: CloudNativePG hibernation is paused; unset replicas means 1', 
 
 test("podCounts: finished pods don't count, terminating ones do, unscheduled pending ones wait for a node", () => {
     const pods = [pod('a', 'Running'), pod('b', 'Completed'), pod('c', 'Terminating'), pod('d', 'Pending', ''), pod('e', 'ContainerCreating')];
-    expect(podCounts(pods)).toEqual({runningPods: 4, pendingPods: 2, unschedulablePods: 1});
+    expect(podCounts(pods)).toEqual({runningPods: 4, otherPods: 0, pendingPods: 2, unschedulablePods: 1});
+});
+
+test("podCounts: a DaemonSet's or a Job's pods are counted apart, because pausing doesn't stop them", () => {
+    const owned = (kind: string) => ({...pod(kind, 'Running'), parentRefs: [{kind, name: 'x'}]});
+    expect(podCounts([owned('DaemonSet'), owned('Job'), owned('StatefulSet'), owned('ReplicaSet')])).toMatchObject({runningPods: 2, otherPods: 2});
 });

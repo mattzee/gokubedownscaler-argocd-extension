@@ -1,5 +1,5 @@
--- Pause actions on a Namespace. Shown only where pause is enabled, so a
--- namespace that has not opted in has no buttons (F1). Argo RBAC decides who
+-- Pause actions on a Namespace. They are greyed out on a namespace that has
+-- not opted in. Argo RBAC decides who
 -- may run them: action//Namespace/resume, action//Namespace/pause,
 -- action//Namespace/clear.
 local actions = {}

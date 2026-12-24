@@ -42,6 +42,8 @@ export interface FakeOptions {
     actionDelayMs?: number;
     // Answer actions 200 but change nothing.
     noop?: boolean;
+    // Refuse to show these workloads ("Kind/name") from the start.
+    failWorkloads?: string[];
 }
 
 export interface RecordedAction {
@@ -69,7 +71,7 @@ export async function fakeArgo(page: Page, cluster: FakeCluster, opts?: FakeOpti
         calls: {resume: 0, pause: 0, clear: 0, namespaceReads: 0, actions: []},
         failReads: false,
         failTree: false,
-        failWorkloads: []
+        failWorkloads: opts.failWorkloads || []
     };
     if (cluster.now != null) await page.clock.setFixedTime(new Date(cluster.now));
 

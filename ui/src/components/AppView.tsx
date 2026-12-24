@@ -83,7 +83,9 @@ export function AppView({application}: AppViewProps) {
                                   ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
                                   : p.primary === 'clear'
                                     ? 'A setting on this namespace keeps it as it is. Clear it first, from the PAUSE item at the top of the page.'
-                                    : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
+                                    : p.phase === 'unknown'
+                                      ? "You can't resume it here, because this panel can't tell whether it's running."
+                                      : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
                         </div>
                         {p.showResume && (
                             <div role='radiogroup' aria-label='Resume for' style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>
@@ -154,7 +156,7 @@ export function AppView({application}: AppViewProps) {
                                     </div>
                                 );
                             })}
-                            {!(status.workloads || []).length && <div style={{fontSize: '14px'}}>No services found in this namespace.</div>}
+                            {!(status.workloads || []).length && !status.missedServices && <div style={{fontSize: '14px'}}>No services found in this namespace.</div>}
                         </div>
                         {status.missedServices ? <div style={{fontSize: '14px', marginTop: '14px'}}>{missedLine(status.missedServices)}</div> : null}
                         <div style={{fontSize: '14px', marginTop: '14px', lineHeight: 1.6}}>

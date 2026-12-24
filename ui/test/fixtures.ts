@@ -73,8 +73,15 @@ export const fixtures: Record<string, StatusInput> = {
         workloads: [pausedDeploy('web', 2)],
         pods: [pod('web-1', 'Terminating'), pod('web-2', 'Terminating'), pod('data-0', 'Terminating')]
     },
-    // No schedule at all: on demand only, so times render in the viewer's zone.
-    noTimezone: {now: JUL_NOW, annotations: {[ANN.enabled]: 'true', [ANN.fu]: onDemandWindow(JUL_NOW)}, workloads: [deploy('web', 1, 1)], pods: []},
+    // Running hours of "never": on demand only, so times render in the viewer's zone.
+    noTimezone: {now: JUL_NOW, annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'never', [ANN.fu]: onDemandWindow(JUL_NOW)}, workloads: [deploy('web', 1, 1)], pods: []},
+    // Running hours this panel can't read, because they leave out the days.
+    hoursUnreadable: {
+        now: JUL_NOW,
+        annotations: {[ANN.enabled]: 'true', [ANN.uptime]: '07:00-23:30 Pacific/Auckland'},
+        workloads: [deploy('web', 2, 2)],
+        pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]
+    },
     // Told to be up, the cluster not caught up yet.
     starting: {
         now: JUL_NOW,
@@ -101,6 +108,13 @@ export const fixtures: Record<string, StatusInput> = {
     alwaysUp: {
         now: JUL_NOW,
         annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'Mon-Sun 00:00-24:00 UTC'},
+        workloads: [deploy('web', 2, 2)],
+        pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]
+    },
+    // Running on its schedule, with a pause planned for an hour from now.
+    pausePlanned: {
+        now: JAN_NOW,
+        annotations: {...base, [ANN.fd]: span(JAN_NOW + HOUR, JAN_NOW + 3 * HOUR)},
         workloads: [deploy('web', 2, 2)],
         pods: [pod('web-1', 'Running'), pod('web-2', 'Running')]
     },

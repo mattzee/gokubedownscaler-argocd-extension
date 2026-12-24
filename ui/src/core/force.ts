@@ -1,4 +1,4 @@
-import {isUp, parseUptime} from './schedule';
+import {isUp, nextScheduledDown, nextUptimeStart, parseUptime} from './schedule';
 
 // How a force-uptime or force-downtime value reads. Flags are only present
 // where they apply, as the downscaler distinguishes these cases.
@@ -33,14 +33,31 @@ interface AbsoluteForce {
 
 export type ForceValue = OtherForce | AbsoluteForce;
 
-// A force-uptime / force-downtime value, read the way the GoKubeDownscaler fork
-// reads it: an absolute window is active inside it and unset once expired (stock
-// GoKubeDownscaler instead keeps ignoring the schedule until the annotation is
-// removed); "true"/"false" pin it; a relative span is evaluated like the
-// schedule; a set value that is not active and not expired makes the downscaler
-// ignore the schedule.
+// A force-uptime / force-downtime value, read the way GoKubeDownscaler reads it: an
+// absolute window is active inside it, and before and after it the schedule
+// applies; "true" always applies and "false" never does; a relative span is
+// evaluated like the schedule.
 const RFC3339 = '\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})';
 const ABSOLUTE = new RegExp(`^(${RFC3339}) *- *(${RFC3339})$`);
+
+// A pause or resume someone has set to begin later. A repeating one, such as
+// "Sat-Sun 10:00-12:00 UTC", gives the next time it applies.
+export interface Planned {
+    action: 'pause' | 'resume';
+    from: number;
+    to: number;
+    repeats: boolean;
+}
+
+export function plannedOf(action: Planned['action'], f: ForceValue, now: number): Planned | null {
+    if (!f.pending) return null;
+    if (f.absolute) return {action, from: f.from, to: f.to, repeats: false};
+    if (!f.relative) return null; // "false" or "never": it never applies
+    const ws = parseUptime(f.raw);
+    const from = nextUptimeStart(ws, now);
+    const to = from == null ? null : nextScheduledDown(ws, from);
+    return from == null || to == null ? null : {action, from, to, repeats: true};
+}
 
 export function parseForce(v: string | null | undefined, now: number): ForceValue {
     v = (v || '').trim();

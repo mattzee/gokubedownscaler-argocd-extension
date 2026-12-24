@@ -10,12 +10,18 @@ describe('schedule', () => {
         expect(parseUptime('Mon-Fri 08:00-20:00 UTC')).toEqual([{dayStart: 1, dayEnd: 5, from: 480, to: 1200, tz: 'UTC', raw: 'Mon-Fri 08:00-20:00 UTC'}]);
     });
 
-    test.each(['Mon-Fri 08:00-20:00', 'Xxx 08:00-20:00 UTC', 'Mon 25:00-26:00 UTC', 'Mon 08:00 UTC', 'Mon 08:00-20:00 Not/AZone'])(
-        'parseUptime: rejects what the downscaler would reject: %s',
-        bad => {
-            expect(() => parseUptime(bad)).toThrow();
-        }
-    );
+    test.each([
+        'Mon-Fri 08:00-20:00',
+        '08:00-20:00 UTC',
+        'Sat 09:00-12:00 UTC',
+        'Mon-Fri 8:00-20:00 UTC',
+        'Xxx 08:00-20:00 UTC',
+        'Mon 25:00-26:00 UTC',
+        'Mon 08:00 UTC',
+        'Mon 08:00-20:00 Not/AZone'
+    ])('parseUptime: rejects what the downscaler rejects, or fills in from settings hidden from us: %s', bad => {
+        expect(() => parseUptime(bad)).toThrow();
+    });
 
     test.each([
         ['2026-09-14T09:00:00Z', true],
@@ -28,6 +34,30 @@ describe('schedule', () => {
 
     test('isUp: 00:00-24:00 every day is always up', () => {
         expect(isUp(parseUptime('Mon-Sun 00:00-24:00 Pacific/Auckland'), JUL_NOW)).toBe(true);
+    });
+
+    test.each([
+        ['2026-09-14T23:00:00Z', true], // Mon 23:00
+        ['2026-09-15T05:59:00Z', true],
+        ['2026-09-15T06:00:00Z', false],
+        ['2026-09-14T03:00:00Z', true], // Mon 03:00: the downscaler checks today's day, not last night's
+        ['2026-09-19T03:00:00Z', false] // Sat 03:00
+    ])('isUp: overnight hours run past midnight, as in the downscaler: %s', (when, want) => {
+        expect(isUp(parseUptime('Mon-Fri 22:00-06:00 UTC'), T(when))).toBe(want);
+    });
+
+    test('overnight hours: the next pause and start', () => {
+        const ws = parseUptime('Mon-Sun 22:00-06:00 UTC');
+        expect(nextScheduledDown(ws, T('2026-09-14T23:00:00Z'))).toBe(T('2026-09-15T06:00:00Z'));
+        expect(nextUptimeStart(ws, T('2026-09-14T12:00:00Z'))).toBe(T('2026-09-14T22:00:00Z'));
+    });
+
+    test('always and never, in any case, and their other names', () => {
+        for (const v of ['always', 'Always', 'true']) expect(isUp(parseUptime(v), JUL_NOW)).toBe(true);
+        for (const v of ['never', 'Never', 'false']) {
+            expect(isUp(parseUptime(v), JUL_NOW)).toBe(false);
+            expect(nextUptimeStart(parseUptime(v), JUL_NOW)).toBe(null);
+        }
     });
 
     test('nextUptimeStart: Saturday → Monday 08:00; inside the window → now', () => {
@@ -81,13 +111,16 @@ describe('running hours in plain words', () => {
         ['Mon-Sun 00:00-24:00 UTC', 'Every day, all day'],
         ['Sat-Fri 00:00-24:00 UTC', 'Every day, all day'],
         ['Mon-Fri 07:00-19:00 Pacific/Auckland', 'Mon-Fri 07:00-19:00'],
-        ['mon-fri 7:00-19:00 UTC', 'Mon-Fri 07:00-19:00'],
+        ['mon-fri 07:00-19:00 UTC', 'Mon-Fri 07:00-19:00'],
         ['Mon-Fri 00:00-24:00 UTC', 'Mon-Fri, all day'],
         ['Mon-Sun 08:00-24:00 UTC', 'Every day 08:00-24:00'],
-        ['Sat 09:00-12:00 UTC', 'Sat 09:00-12:00'],
-        ['Mon-Fri 07:00-19:00 UTC, Sat 09:00-12:00 UTC', 'Mon-Fri 07:00-19:00; Sat 09:00-12:00'],
-        ['Mon-Fri 07:00-19:00 UTC, Sat 09:00-12:00 Asia/Tokyo', 'Mon-Fri 07:00-19:00 UTC; Sat 09:00-12:00 Asia/Tokyo'],
-        ['', 'None, only on demand'],
+        ['Sat-Sat 09:00-12:00 UTC', 'Sat 09:00-12:00'],
+        ['Mon-Fri 22:00-06:00 UTC', 'Mon-Fri 22:00-06:00'],
+        ['always', 'Every day, all day'],
+        ['never', 'None, only on demand'],
+        ['Mon-Fri 07:00-19:00 UTC, Sat-Sat 09:00-12:00 UTC', 'Mon-Fri 07:00-19:00; Sat 09:00-12:00'],
+        ['Mon-Fri 07:00-19:00 UTC, Sat-Sat 09:00-12:00 Asia/Tokyo', 'Mon-Fri 07:00-19:00 UTC; Sat 09:00-12:00 Asia/Tokyo'],
+        ['', 'Not set on this namespace'],
         ['weekdays', 'weekdays']
     ])('%s', (uptime, want) => {
         expect(runningHours(uptime)).toBe(want);

@@ -3,8 +3,8 @@ configs:
   cm:
     resource.customizations.actions.Namespace: |
       discovery.lua: |
-        -- Pause actions on a Namespace. Shown only where pause is enabled, so a
-        -- namespace that has not opted in has no buttons (F1). Argo RBAC decides who
+        -- Pause actions on a Namespace. They are greyed out on a namespace that has
+        -- not opted in. Argo RBAC decides who
         -- may run them: action//Namespace/resume, action//Namespace/pause,
         -- action//Namespace/clear.
         local actions = {}
@@ -12,7 +12,7 @@ configs:
         -- environment-parking/enabled: the opt-in's old name, read for one release.
         local enabled = ann["namespace-pause/enabled"] == "true" or ann["environment-parking/enabled"] == "true"
         local hasWindow = ann["downscaler/force-uptime"] ~= nil or ann["downscaler/force-downtime"] ~= nil
-        
+
         actions["resume"] = {
           ["displayName"] = "Resume now",
           ["iconClass"] = "fa fa-fw fa-clock",
@@ -50,7 +50,7 @@ configs:
             end
           end
           -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
-          -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
+          -- in UTC, which is the format its absoluteTimeSpanRegex accepts.
           -- Presets only; a free-form duration would let a typo pause something for a
           -- year. os.time/os.date are the only os functions the sandbox exposes.
           --
@@ -90,7 +90,7 @@ configs:
             local now = os.time()
             return utc(now) .. " - " .. utc(now + secs)
           end
-          
+
           -- An explicit end, as whole Unix seconds. The UI uses it for what the Lua cannot
           -- work out itself because the sandbox has no timezone data: "end of day" in the
           -- schedule's zone for resume, and "until the schedule next wakes it" for pause.
@@ -109,7 +109,7 @@ configs:
             end
             return utc(now) .. " - " .. utc(n)
           end
-          
+
           -- duration or until, exactly one. Argo's action form sends every declared
           -- parameter, so an empty string counts as not given.
           local function given(v) return v ~= nil and v ~= "" end
@@ -122,8 +122,8 @@ configs:
             return window(d)
           end
           -- Resume: one patch that sets an absolute force-uptime and removes
-          -- force-downtime, so the two keys are never both present (V5). Extending is
-          -- running resume again: the end is recomputed from now (F3).
+          -- force-downtime, so the two keys are never both present. Extending is
+          -- running resume again: the end is recomputed from now.
           -- duration is a preset (1h, 2h, 4h, 8h); until is an explicit end the UI works
           -- out for "End of day" in the schedule's zone, capped at 26h (a DST day is 25h).
           obj.metadata.annotations = obj.metadata.annotations or {}
@@ -145,7 +145,7 @@ configs:
             end
           end
           -- Shared by resume and pause: an absolute downscaler timespan "<now> - <end>"
-          -- in UTC, which is the format its absoluteTimeSpanRegex accepts (F3, V5).
+          -- in UTC, which is the format its absoluteTimeSpanRegex accepts.
           -- Presets only; a free-form duration would let a typo pause something for a
           -- year. os.time/os.date are the only os functions the sandbox exposes.
           --
@@ -185,7 +185,7 @@ configs:
             local now = os.time()
             return utc(now) .. " - " .. utc(now + secs)
           end
-          
+
           -- An explicit end, as whole Unix seconds. The UI uses it for what the Lua cannot
           -- work out itself because the sandbox has no timezone data: "end of day" in the
           -- schedule's zone for resume, and "until the schedule next wakes it" for pause.
@@ -204,7 +204,7 @@ configs:
             end
             return utc(now) .. " - " .. utc(n)
           end
-          
+
           -- duration or until, exactly one. Argo's action form sends every declared
           -- parameter, so an empty string counts as not given.
           local function given(v) return v ~= nil and v ~= "" end

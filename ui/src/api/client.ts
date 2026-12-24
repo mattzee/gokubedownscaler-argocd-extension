@@ -9,12 +9,19 @@ import type {Application, ApplicationTree, EventList, KubeObject} from '../types
 //          action//Namespace/<action>)
 // The Namespace has to be declared in the Application's Git source: Argo only
 // reads or acts on resources that are nodes in the Application's tree.
-const API = '/api/v1';
+//
+// Argo CD can run under a path, such as /argocd. It puts that path in the page's
+// <base href>, and its own UI adds it to every call too.
+function apiRoot(): string {
+    const base = typeof document === 'undefined' ? null : document.querySelector('base');
+    return `${((base && base.getAttribute('href')) || '').replace(/\/+$/, '')}/api/v1`;
+}
 // The extension's id, kept through the pause rename. Marks our calls apart from the Argo UI's own, in server logs and in tests.
 const EXT_HEADER = {'X-Argo-Extension': 'parking'};
 
 // status: the HTTP status Argo CD answered with. timeout: no answer at all.
-export type ArgoError = Error & {status?: number; timeout?: boolean};
+// saved: the action itself worked, and only reading the result back failed.
+export type ArgoError = Error & {status?: number; timeout?: boolean; saved?: boolean};
 
 // How long to wait for Argo CD before giving up on a request. Without a limit,
 // a lost response (argocd-server restarting mid-call) would wait forever.
@@ -31,7 +38,7 @@ export interface ResourceRef {
 export type ActionParams = Record<string, string | number>;
 
 const appNs = (app: Application | null | undefined): string => (app && app.metadata && app.metadata.namespace) || 'argocd';
-const appPath = (app: Application): string => `${API}/applications/${encodeURIComponent(app.metadata.name)}`;
+const appPath = (app: Application): string => `${apiRoot()}/applications/${encodeURIComponent(app.metadata.name)}`;
 export const destNamespace = (app: Application | null | undefined): string => (app && app.spec && app.spec.destination && app.spec.destination.namespace) || '';
 const query = (o: Record<string, string | null | undefined>): string =>
     Object.keys(o)

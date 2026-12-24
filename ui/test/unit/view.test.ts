@@ -40,13 +40,14 @@ test('Pausing, after the downscaler scales: pods still terminating', () => {
     expect(v.sub).toBe('Stopping. Some services are still shutting down.');
 });
 
+const noHoursAtAll = {[ANN.enabled]: 'true', [ANN.uptime]: 'never'};
 const at = (c: StatusInput, now: number) => view(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...c}), now, 'Pacific/Auckland');
 const ran = (user: string, action: string, when: number) => [
     {reason: 'ResourceActionRan', message: `${user} ran action ${action} on resource /Namespace/team-a-dev`, lastTimestamp: new Date(when + 2000).toISOString()}
 ];
 
 describe('the exception card', () => {
-    const noHours = {[ANN.enabled]: 'true'};
+    const noHours = {[ANN.enabled]: 'true', [ANN.uptime]: 'never'};
 
     test('nothing done by hand: no card', () => {
         for (const c of [fixtures.scheduled, fixtures.paused, fixtures.alwaysUp, fixtures.misconfigured, fixtures.pinned]) expect(at(c, c.now!).exception).toBeNull();
@@ -94,7 +95,7 @@ describe('the exception card', () => {
 
     test('paused with no running hours: there is no schedule to go back to', () => {
         const timed = at({...fixtures.paused, annotations: {...noHours, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}}, JUL_NOW).exception!;
-        expect(timed.text).toMatch(/^Until .*\d\d:\d\d [^.]+\.$/);
+        expect(timed.text).toBe('Until someone resumes it.');
         expect(timed.link).toBe('');
         expect(at({...fixtures.paused, annotations: {...noHours, [ANN.fd]: 'true'}}, JUL_NOW).exception!.link).toBe('');
     });
@@ -110,12 +111,44 @@ describe('the exception card', () => {
     });
 });
 
+describe('a pause or resume planned for later', () => {
+    const plan = (c: StatusInput, key: string, from: number, to: number) => ({...c, annotations: {...c.annotations, [key]: span(from, to)}});
+
+    test('a pause: it runs until then, says when it pauses, and can be cancelled', () => {
+        const p = at(plan(fixtures.scheduled, ANN.fd, JAN_NOW + HOUR, JAN_NOW + 2 * HOUR), JAN_NOW);
+        expect(p).toMatchObject({label: 'Running', sub: 'On schedule · pauses at 11:00 NZDT', scheduleNext: '20:00 NZDT, pauses', primary: 'pause'});
+        expect(p.exception).toMatchObject({
+            title: 'Pause planned',
+            text: 'From Thu, 11:00 NZDT until Thu, 12:00 NZDT. Until then it follows its schedule.',
+            link: 'Cancel the planned pause ›',
+            action: 'clear'
+        });
+    });
+
+    test('a resume: it stays paused until then, and can be resumed now', () => {
+        const p = at(plan(fixtures.paused, ANN.fu, JUL_NOW + HOUR, JUL_NOW + 2 * HOUR), JUL_NOW);
+        expect(p).toMatchObject({label: 'Paused by schedule', sub: 'Starts again Wed, 23:00 NZST.', primary: 'resume'});
+        expect(p.exception).toMatchObject({title: 'Resume planned', link: 'Cancel the planned resume ›'});
+    });
+
+    test('days away: the caption names the day', () => {
+        const p = at(plan(fixtures.alwaysUp, ANN.fd, JUL_NOW + 72 * HOUR, JUL_NOW + 73 * HOUR), JUL_NOW);
+        expect(p.sub).toBe('On schedule · pauses Sat, 22:00 NZST');
+    });
+
+    test('with no running hours, it does not mention a schedule', () => {
+        const p = at(plan({...fixtures.paused, annotations: noHoursAtAll}, ANN.fu, JUL_NOW + HOUR, JUL_NOW + 2 * HOUR), JUL_NOW);
+        expect(p.sub).toBe('Starts again Wed, 23:00 NZST.');
+        expect(p.exception!.text).toBe('From Wed, 23:00 NZST until Thu, 00:00 NZST.');
+    });
+});
+
 describe("times are in the viewer's own zone", () => {
     const from = (c: StatusInput, now: number, zone: string) => view(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...c}), now, zone);
 
     test('the state, the choices and both cards agree on the zone', () => {
         const p = from(fixtures.scheduled, JAN_NOW, 'UTC');
-        expect(p.detail).toBe('Running on its normal schedule. Pauses at 07:00 UTC.');
+        expect(p.detail).toBe('Running on its normal schedule. Pauses Thu, 07:00 UTC.');
         expect(p.scheduleNext).toBe('Thu, 07:00 UTC, pauses');
         expect(p.untilLabel).toBe('Until Thu, 19:00 UTC');
         const q = from(fixtures.pausedWindow, JUL_NOW, 'Pacific/Auckland');
@@ -144,6 +177,53 @@ describe("the schedule card's next change", () => {
 
     test('none when it always runs, has no running hours, or is locked', () => {
         for (const c of [fixtures.alwaysUp, fixtures.noTimezone, fixtures.pinned, fixtures.misconfigured]) expect(at(c, JUL_NOW).scheduleNext).toBe('None');
+    });
+});
+
+describe('running hours this panel cannot read', () => {
+    const v = (c: StatusInput) => view(deriveStatus({application: 'demo', namespace: 'team-a-dev', ...c}), JUL_NOW, 'Pacific/Auckland');
+    const unset = {[ANN.enabled]: 'true'};
+
+    test('running: it says so, offers to pause it, and does not guess what happens next', () => {
+        const p = v(fixtures.hoursUnreadable);
+        expect(p).toMatchObject({label: 'Running', sub: "This panel can't read its running hours.", scheduleNext: 'Not known', nextTransition: 'Not known', primary: 'pause'});
+        expect(v({...fixtures.hoursUnreadable, annotations: unset}).sub).toBe('No running hours are set on this namespace.');
+    });
+
+    test('paused: it can be resumed, and it does not promise to pause again', () => {
+        const p = v({...fixtures.paused, annotations: unset});
+        expect(p).toMatchObject({label: 'Paused', primary: 'resume', showResume: true, nextTransition: 'Not known', resumeNote: 'Ready in about three minutes.'});
+        expect(p.detail).toMatch(/can't say when they start again/);
+    });
+
+    test('resumed with none set: it warns that it may keep running', () => {
+        const p = v({...fixtures.ondemand, annotations: {...unset, [ANN.fu]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}});
+        expect(p.sub).toBe('Until 23:00 NZST');
+        expect(p.exception!.text).toBe('Until 23:00 NZST. After that it may keep running, because no running hours are set on this namespace.');
+    });
+
+    test('paused for a time with none set: the card still says until when', () => {
+        expect(v({...fixtures.paused, annotations: {...unset, [ANN.fd]: span(JUL_NOW - MIN, JUL_NOW + HOUR)}}).exception!.text).toBe('Until 23:00 NZST.');
+    });
+});
+
+describe('something that never stops', () => {
+    test('while it is pausing, it can be resumed', () => {
+        expect(at(fixtures.pausing, JUL_NOW)).toMatchObject({label: 'Pausing', primary: 'resume', showResume: true, actionLabel: 'RESUME'});
+    });
+
+    test("a DaemonSet's pod: paused, and it says the pod is still running", () => {
+        const agent = {...pod('agent-1', 'Running'), parentRefs: [{group: 'apps', kind: 'DaemonSet', name: 'agent'}]};
+        const p = at({...fixtures.pausedOpen, pods: [agent]}, JUL_NOW);
+        expect(p.label).toBe('Paused');
+        expect(p.detail).toBe('All services are stopped until someone resumes it. 1 pod that is not part of a service is still running.');
+    });
+});
+
+describe('a service that never gets ready', () => {
+    test('it can still be paused', () => {
+        const p = view(deriveStatus({...fixtures.scheduled, workloads: [deploy('web', 2, 2), deploy('broken', 1, 0)]}), JAN_NOW, 'Pacific/Auckland');
+        expect(p).toMatchObject({label: 'Resuming', primary: 'pause', pauseDefault: 'Until it resumes'});
     });
 });
 

@@ -5,7 +5,7 @@
 
 import {expect, test, type Page} from '@playwright/test';
 import type {StatusInput} from '../../src/core/status';
-import {application, fixtures, iso, JUL_NOW, MIN, NS} from '../fixtures';
+import {ANN, application, deploy, fixtures, iso, JUL_NOW, MIN, NS, pod} from '../fixtures';
 import {fakeArgo} from './fake-argo';
 import {byPerson, mount, open, pausingMix, resumingStuck, type HarnessWindow} from './harness';
 
@@ -225,6 +225,41 @@ test("actions: an action Argo refuses shows Argo's message", async ({page}) => {
     await expect(page.locator('#root')).toContainText('permission denied: applications, action//Namespace/resume');
 });
 
+test('actions: when only the refresh after it fails, it says the change was saved', async ({page}) => {
+    const fake = await mount(page, 'flyout', fixtures.scheduled);
+    await expect(page.locator('#root')).toContainText('Running');
+    fake.failReads = true;
+    await page.getByRole('button', {name: /^PAUSE UNTIL/}).click();
+    await expect(page.locator('#root')).toContainText("Saved, but the panel couldn't refresh");
+    expect(fake.calls.pause).toBe(1);
+});
+
+test('a refresh that started before the action does not put the old state back', async ({page}) => {
+    const fake = await mount(page, 'flyout', fixtures.scheduled);
+    await expect(page.locator('#root')).toContainText('Running');
+    // Hold the next refresh's answer, with the old state in it, until after the pause.
+    let release = () => {};
+    const held = new Promise<void>(r => (release = r));
+    const old = JSON.stringify({manifest: JSON.stringify({metadata: {name: NS, annotations: fixtures.scheduled.annotations}})});
+    let holding = false;
+    await page.route(/resource\?.*kind=Namespace/, async route => {
+        if (holding) return route.fallback();
+        holding = true;
+        await held;
+        await route.fulfill({status: 200, contentType: 'application/json', body: old});
+    });
+    await expect.poll(() => holding, {timeout: 8000}).toBe(true);
+    await page.getByRole('button', {name: /^PAUSE UNTIL/}).click();
+    await expect(page.locator('#root')).toContainText('Pause saved');
+    const answered = page.waitForResponse(async r => r.url().includes('kind=Namespace') && (await r.text()) === old);
+    release();
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(page.locator('#root')).toContainText('Pause saved');
+    await expect(page.locator('#root')).toContainText('Pausing');
+    expect(fake.calls.pause).toBe(1);
+});
+
 test('actions: an action Argo never answers times out instead of showing Applying… forever', async ({page}) => {
     test.setTimeout(45_000);
     await fakeArgo(page, fixtures.paused);
@@ -410,6 +445,25 @@ test("the extension calls only Argo's API, marked as its own, and nothing else",
     expect(seen.every(s => new URL(s.url).pathname.startsWith('/api/v1/applications/demo/') && s.ext === 'parking')).toBe(true);
 });
 
+test('Argo CD under a path such as /argocd: every call goes there', async ({page}) => {
+    await page.addInitScript(() => {
+        // As Argo CD writes it into its own page, once the harness has loaded its files.
+        document.addEventListener('DOMContentLoaded', () => {
+            const base = document.createElement('base');
+            base.setAttribute('href', '/argocd/');
+            document.head.appendChild(base);
+        });
+    });
+    const calls: string[] = [];
+    page.on('request', r => {
+        if (r.url().includes('/api/v1/')) calls.push(new URL(r.url()).pathname);
+    });
+    await mount(page, 'flyout', fixtures.paused);
+    await expect(page.locator('#root')).toContainText('Paused');
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every(c => c.startsWith('/argocd/api/v1/applications/demo/'))).toBe(true);
+});
+
 // ---- resuming and pausing --------------------------------------------------------------
 async function panelItem(page: Page, cluster: StatusInput) {
     await mount(page, 'statusPanel', cluster);
@@ -462,6 +516,47 @@ test('pausing: pods still terminating after the pause show Pausing', async ({pag
     const item = await panelItem(page, fixtures.pausing);
     await expect(item).toContainText('Pausing');
     await expect(item).toContainText('Stopping. Some services are still shutting down.');
+});
+
+test('pausing, with something that never stops: it can still be resumed', async ({page}) => {
+    await mount(page, 'appView', fixtures.pausing);
+    await expect(page.getByRole('button', {name: 'RESUME FOR 2H'})).toBeVisible();
+    const fake = await mount(page, 'flyout', fixtures.pausing);
+    await expect(page.getByRole('region', {name: 'Pause', exact: true})).toContainText('Pausing');
+    await page.getByRole('button', {name: 'RESUME FOR 2H'}).click();
+    await expect(page.locator('#root')).toContainText('Resume saved.');
+    expect(fake.calls.actions).toMatchObject([{action: 'resume', params: {duration: '2h'}}]);
+});
+
+test('paused, with a DaemonSet still running: it says Paused, not Pausing, and mentions the pod', async ({page}) => {
+    const agent = {...pod('agent-1', 'Running'), parentRefs: [{group: 'apps', kind: 'DaemonSet', namespace: NS, name: 'agent'}]};
+    await mount(page, 'flyout', {...fixtures.pausedOpen, pods: [agent]});
+    const state = page.getByRole('region', {name: 'Pause', exact: true});
+    await expect(state).toContainText('1 pod that is not part of a service is still running.');
+    await expect(state).not.toContainText('Pausing');
+});
+
+test("Unknown: when it can't tell what is running, it says so and offers nothing", async ({page}) => {
+    const cluster = {now: JUL_NOW, annotations: {[ANN.enabled]: 'true'}, workloads: [deploy('web', 2, 2)]};
+    for (const kind of ['statusPanel', 'flyout', 'appView'] as const) {
+        await mount(page, kind, cluster, {failWorkloads: ['Deployment/web']});
+        await expect(page.locator('#root')).toContainText('Unknown');
+        await expect(page.locator('#root')).not.toContainText(/Paused|Running on/);
+        await expect(page.getByRole('button', {name: /PAUSE (FOR|UNTIL|INDEF)|RESUME/})).toHaveCount(0);
+        await expect(page.locator('#root')).not.toContainText('No services found');
+    }
+});
+
+test('a planned pause: the card says when, and cancelling it goes back to the schedule', async ({page}) => {
+    await mount(page, 'statusPanel', fixtures.pausePlanned);
+    await expect(page.locator('#root')).toContainText('On schedule · pauses at 11:00 NZDT');
+    const fake = await mount(page, 'flyout', fixtures.pausePlanned);
+    await expect(page.locator('#root')).not.toContainText('Locked');
+    await expect(exceptionCard(page)).toContainText('Pause planned');
+    await exceptionCard(page).getByRole('button', {name: 'Cancel the planned pause'}).click();
+    await expect(exceptionCard(page)).toHaveCount(0);
+    expect(fake.calls.clear).toBe(1);
+    await expect(page.locator('#root')).toContainText('Pauses at 20:00 NZDT.');
 });
 
 // The Pausing and Resuming glyphs must keep turning under the OS "Reduce
@@ -624,6 +719,30 @@ test('started by hand with no running hours: the schedule says none, and Pause i
     await exceptionCard(page).getByRole('button', {name: 'Pause it now'}).click();
     await expect.poll(() => fake.calls.actions.length).toBe(1);
     expect(fake.calls.actions[0]).toMatchObject({action: 'pause', params: {duration: 'open'}});
+});
+
+test('resumed with no running hours: it says when it pauses again, and then that it is paused', async ({page}) => {
+    const fake = await mount(page, 'flyout', {...fixtures.pausedOpen, annotations: {[ANN.enabled]: 'true', [ANN.uptime]: 'never', [ANN.fd]: 'true'}});
+    await page.getByRole('button', {name: 'RESUME FOR 2H'}).click();
+    await expect(exceptionCard(page)).toContainText(/Until 00:00 NZST\. Then it pauses again\./);
+    await page.clock.setFixedTime(new Date(fake.now + 2 * 60 * MIN));
+    await expect(page.locator('#root')).toContainText('Its schedule never starts them, so resume it when you need it.', {timeout: 8000});
+    await expect(exceptionCard(page)).toHaveCount(0);
+});
+
+test("running hours it can't read: it shows them as written, and can still be paused", async ({page}) => {
+    const fake = await mount(page, 'flyout', fixtures.hoursUnreadable);
+    await expect(page.getByRole('region', {name: 'Pause', exact: true})).toContainText("This panel can't read its running hours, so it can't say when it next pauses.");
+    await expect(page.getByRole('region', {name: 'Schedule', exact: true})).toContainText(/07:00-23:30 Pacific\/Auckland\s*NEXT CHANGE\s*Not known/);
+    await page.getByRole('button', {name: 'PAUSE FOR 2H'}).click();
+    await expect.poll(() => fake.calls.pause).toBe(1);
+});
+
+test('a service that never gets ready: the rest can still be paused', async ({page}) => {
+    const fake = await mount(page, 'flyout', {...fixtures.scheduled, workloads: [deploy('web', 2, 2), deploy('broken', 1, 0)]});
+    await expect(page.locator('#root')).toContainText('Resuming');
+    await page.getByRole('button', {name: /^PAUSE UNTIL/}).click();
+    await expect.poll(() => fake.calls.pause).toBe(1);
 });
 
 test('the app view has no exception card', async ({page}) => {

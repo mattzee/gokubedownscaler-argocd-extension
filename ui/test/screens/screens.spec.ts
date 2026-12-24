@@ -1,7 +1,7 @@
 // Compares every screen with its approved picture. If one was meant to change, look at
 // the difference in the report, then run make approve-screens and commit the new picture.
 import {expect, test, type Page} from '@playwright/test';
-import {ANN, fixtures, iso, JUL_NOW, MIN, NS, span} from '../fixtures';
+import {ANN, deploy, fixtures, iso, JUL_NOW, MIN, NS, span} from '../fixtures';
 import type {FakeCluster} from '../integration/fake-argo';
 import {byPerson, mount, pausedAnn, pausingMix, resumingStuck, type Kind} from '../integration/harness';
 
@@ -22,10 +22,14 @@ const clusters: Record<string, FakeCluster> = {
         events: ran('resume', JUL_NOW - 25 * MIN)
     },
     'on-demand-only': fixtures.noTimezone,
+    'hours-unreadable': fixtures.hoursUnreadable,
+    'pause-planned': fixtures.pausePlanned,
     'pausing': pausingMix,
+    'starting': fixtures.starting,
     'resuming': resumingStuck,
     'needs-attention': fixtures.misconfigured,
-    'locked': fixtures.pinned
+    'locked': fixtures.pinned,
+    'unknown': {now: JUL_NOW, annotations: {[ANN.enabled]: 'true'}, workloads: [deploy('web', 2, 2)]}
 };
 
 // Waits for the screen to load, then compares it.
@@ -42,7 +46,7 @@ for (const theme of ['light', 'dark']) {
     for (const kind of ['statusPanel', 'flyout', 'appView'] as Kind[]) {
         for (const [name, cluster] of Object.entries(clusters)) {
             test(`${kind}, ${name}, ${theme}`, async ({page}) => {
-                await mount(page, kind, cluster);
+                await mount(page, kind, cluster, name === 'unknown' ? {failWorkloads: ['Deployment/web']} : undefined);
                 await compare(page, kind, name, theme);
             });
         }
