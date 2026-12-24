@@ -88,12 +88,13 @@ metadata:
 
 ## Development
 
-The tests come in three levels:
+The tests come in four levels:
 
 | Level | What it tests | Where | Run it |
 | --- | --- | --- | --- |
 | Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
 | Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
+| Screens | every screen, in both themes, against its approved picture | `ui/test/screens` | `make test-screens` |
 | End to end | the whole flow on real Argo CD and downscalers on a local cluster | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
 
 Each level prepares what it needs before it runs, however you start it: from
@@ -103,6 +104,7 @@ VS Code's Test Explorer, a terminal or make. You never build first by hand.
 | --- | --- |
 | Unit | needs nothing |
 | Integration | builds the extension and the test page; installs the React 16 and 19 test hosts the first time; `make test-actions` fetches the pinned argocd CLI into `.build/bin` the first time |
+| Screens | builds the extension and the test page, like integration; downloads Playwright's container the first time |
 | End to end | checks the e2e setup is up, builds the extension, and loads it into Argo CD if it changed (restarting argocd-server only then) |
 
 The end-to-end tests need the e2e setup running, which takes about 6 minutes to bring up:
@@ -128,7 +130,11 @@ test, and then removes everything again, Argo CD included. Add `HEADED=1` to wat
 browser, `PWSLOWMO=2000` to slow each step to two seconds, and `KEEP=1` to leave the setup
 running. See [`e2e-setup/`](e2e-setup) for what it needs.
 
-`make test` runs unit and integration, the same as CI.
+`make test` runs unit, integration and screens, the same as CI.
+
+When a screen changes, `make test-screens` fails, and `make report` shows the approved
+picture, the new one and the difference. If the change was meant, run `make approve-screens`, look at the new pictures
+and commit them. Both run in Playwright's container, so they need Docker.
 
 `make report` shows the last results in your browser. When a browser test fails, you
 also get a screenshot and a trace of it (only the screenshot from an end-to-end test with

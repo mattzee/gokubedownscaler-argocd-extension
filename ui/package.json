@@ -16,10 +16,13 @@
     "test:integration:setup": "npm ci --prefix test/integration/host/react16 && npm ci --prefix test/integration/host/react19",
     "test:integration:build": "npm run build && webpack --config test/integration/host/webpack.config.js",
     "test:integration": "playwright test -c test/integration/playwright.config.ts",
+    "test:screens": "playwright test -c test/screens/playwright.config.ts",
     "test:e2e": "playwright test -c test/e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource/heebo": "5.3.1",
+    "@fortawesome/fontawesome-free": "6.7.2",
     "@playwright/test": "1.63.0",
     "@types/node": "^26.6.12",
     "@types/react": "^18.3.12",

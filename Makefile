@@ -4,7 +4,10 @@
 #   make test-unit         unit: the ui code on its own (Vitest)
 #   make test-integration  integration: the ui against a fake Argo CD API on React 16
 #                          and 19 (Playwright), and the Lua actions through the argocd CLI
-#   make test              both of the above; what CI runs
+#   make test-screens      every screen, in both themes, compared with its approved picture
+#                          (Playwright's container, so it needs Docker)
+#   make approve-screens   take new approved pictures, after a change that was meant
+#   make test              all of the above tests; what CI runs
 #   make test-e2e          end to end: real Argo CD and downscalers on your local cluster
 #                          (e2e-setup/). KUBE_CONTEXT=kind-<name> to use a kind cluster
 #                          instead of Docker Desktop, HEADED=1 to watch the browser, KEEP=1 to keep it up,
@@ -42,18 +45,28 @@ ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
 CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: test test-unit test-integration test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page
+.PHONY: test test-unit test-integration test-screens approve-screens test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page
 
 # Shows the test results. npx downloads it the first time.
 ALLURE ?= npx --yes allure@3.34.1
 
-test: test-unit test-integration
+test: test-unit test-integration test-screens
 
 test-unit:
 	npm --prefix ui run test:unit
 
 test-integration: test-actions
 	npm --prefix ui run test:integration
+
+# The container's version must match the ui's Playwright.
+PLAYWRIGHT = $(shell node -p "require('./ui/package.json').devDependencies['@playwright/test']")
+SCREENS = docker run --rm --ipc=host -v "$(CURDIR)":/repo -w /repo/ui mcr.microsoft.com/playwright:v$(PLAYWRIGHT)-noble npm run --silent test:screens
+
+test-screens:
+	$(SCREENS)
+
+approve-screens:
+	$(SCREENS) -- --update-snapshots
 
 test-e2e:
 	$(MAKE) -C e2e-setup test
