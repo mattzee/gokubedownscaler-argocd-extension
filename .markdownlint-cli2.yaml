@@ -1,0 +1,6 @@
+config:
+  line-length: false
+  no-duplicate-heading:
+    siblings_only: true # each release in the changelog has its own "New" and "Breaking"
+ignores:
+  - .github/pull_request_template.md # it starts at the second heading level, as GitHub shows the title

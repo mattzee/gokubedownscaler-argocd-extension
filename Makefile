@@ -1,5 +1,9 @@
 # gokubedownscaler-argocd-extension
 #
+#   make all               everything: checks, every test below, the build, then the
+#                          end-to-end tests on your local cluster. It leaves the setup and
+#                          Argo CD running. HEADED=1 and VIDEO=1 work here too
+#
 # Tests, by level:
 #   make test-unit         unit: the ui code on its own (Vitest)
 #   make test-integration  integration: the ui against a fake Argo CD API on React 16
@@ -47,10 +51,23 @@ ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
 CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: test test-unit test-integration test-screens approve-screens test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page pictures pictures-e2e
+.PHONY: all test test-unit test-integration test-screens approve-screens test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page pictures pictures-e2e
 
 # Shows the test results. npx downloads it the first time.
 ALLURE ?= npx --yes allure@3.34.1
+
+# The first line fails fast if the end-to-end tests couldn't run. Not test-e2e, which
+# removes Argo CD at the end.
+all:
+	$(MAKE) -C e2e-setup tools context fork-source
+	npm --prefix ui run typecheck
+	npm --prefix ui run lint
+	$(MAKE) test
+	$(MAKE) dist
+	$(MAKE) dist-check
+	$(MAKE) test-e2e-up
+	$(MAKE) -C e2e-setup smoke
+	$(MAKE) -C e2e-setup e2e
 
 test: test-unit test-integration test-screens
 

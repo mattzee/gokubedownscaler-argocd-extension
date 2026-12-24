@@ -1,0 +1,48 @@
+# Checks that run before each commit. Turn them on once with: pre-commit install
+# CI runs the same ones on every file.
+default_install_hook_types: [pre-commit, commit-msg]
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: '\.(json)$'
+      - id: trailing-whitespace
+      - id: no-commit-to-branch
+        args: [--branch, main]
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.25.0
+    hooks:
+      - id: markdownlint-cli2
+        args: [--fix]
+  - repo: local
+    hooks:
+      - id: prevent-todo-comments
+        name: prevent todo comments
+        entry: '( |^)(//|#|<!--|{?\/\*)\s*(TODO|FIXME)\b' # matches a comment beginning with "TODO" or "FIXME"
+        language: pygrep
+        files: \.(md|yaml|json|js|ts|tsx)$
+      # These use the versions in ui/package.json, so run npm ci in ui/ first.
+      - id: prettier
+        name: prettier
+        entry: npm --prefix ui run --silent format
+        language: system
+        files: ^ui/.*\.(js|ts|tsx)$
+        pass_filenames: false
+      - id: eslint
+        name: eslint
+        entry: npm --prefix ui run --silent lint
+        language: system
+        files: ^ui/.*\.(js|mjs|ts|tsx|json)$
+        pass_filenames: false
+      - id: typecheck
+        name: typecheck
+        entry: npm --prefix ui run --silent typecheck
+        language: system
+        files: ^ui/.*\.(ts|tsx|json)$
+        pass_filenames: false

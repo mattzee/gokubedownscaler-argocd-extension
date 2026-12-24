@@ -42,20 +42,18 @@ jobs:
         working-directory: ui
         run: npm ci --no-audit --no-fund
 
-      - name: ui — lint
-        working-directory: ui
-        run: npm run lint
-
-      - name: ui — typecheck
-        working-directory: ui
-        run: npm run typecheck
+      # The same checks as the commit hooks: lint, format, types and docs.
+      - name: Commit hooks on every file
+        run: pipx run pre-commit==4.7.0 run --all-files --show-diff-on-failure
+        env:
+          SKIP: no-commit-to-branch # it would always fail on main
 
       - name: "unit: ui"
         working-directory: ui
         run: npm run test:unit
 
       # The ui in a harness with a fake Argo CD API. The end-to-end tests need a
-      # real cluster (make test-e2e) and do not run in CI.
+      # real cluster, so they have a workflow of their own (e2e.yaml).
       - name: "integration: ui on React 16 and 19, mocked Argo CD"
         if: ${{ !cancelled() }}
         working-directory: ui
@@ -114,20 +112,27 @@ jobs:
           retention-days: 14
 
       # One web page with all the results, and a screenshot and trace of each
-      # browser test that failed.
+      # browser test that failed. Not zipped, so it opens in the browser.
       - name: Make the report page
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: make report-page
+        run: |
+          make report-page
+          mv allure-report/index.html test-report.html
 
       - name: Upload the report page
+        id: report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-report
-          path: allure-report/index.html
+          path: test-report.html
+          archive: false
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Link to the report page
+        if: ${{ !cancelled() && steps.report.outputs.artifact-url }}
+        run: echo "[Open the test report](${{ steps.report.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tarball and bundle
         run: |

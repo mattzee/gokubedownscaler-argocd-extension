@@ -1,0 +1,43 @@
+name: pages
+
+# Puts the pictures of every screen on GitHub Pages after each merge to main. It
+# starts once the repo is public and Settings > Pages has "GitHub Actions" as its source.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read # to download the pictures from the ci run
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  pictures:
+    # A pull request from a fork's own main branch is not a push, so it can't publish.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      !github.event.repository.private
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pictures-of-every-screen
+          path: site
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
