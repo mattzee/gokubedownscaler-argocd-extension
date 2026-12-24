@@ -13,7 +13,7 @@
 #                          instead of Docker Desktop, HEADED=1 to watch the browser, KEEP=1 to keep it up,
 #                          VIDEO=1 to record videos in reports/e2e-files/
 #   make test-e2e-up       only bring up the setup for it, and leave it running
-#   make test-e2e-watch    only the browser test, on a setup that is already up: opens the
+#   make test-e2e-watch    only the browser tests, on a setup that is already up: opens the
 #                          browser so you can watch, and records a video
 #   make test-e2e-clean    remove the demos and both downscalers afterwards, but keep
 #                          Argo CD and the operators
@@ -21,6 +21,8 @@
 #
 #   make report          show the last test results in your browser, with screenshots of
 #                        what failed (make report-page saves them as one web page)
+#   make pictures        show a picture of every screen from the last make test-screens
+#   make pictures-e2e    the same, from the last end-to-end run
 #
 #   make render          regenerate examples/values-pause-actions.yaml from actions/
 #   make dist VERSION=v0.2.0   build ui/ into dist/extension.tar and dist/extension_checksums.txt
@@ -45,7 +47,7 @@ ARGOCD_CLI := $(BIN)/argocd-$(ARGOCD_CLI_VERSION)
 CLI_OS     := $(shell uname -s | tr '[:upper:]' '[:lower:]')
 CLI_ARCH   := $(shell uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 
-.PHONY: test test-unit test-integration test-screens approve-screens test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page
+.PHONY: test test-unit test-integration test-screens approve-screens test-e2e test-e2e-up test-e2e-watch test-e2e-clean test-actions render dist dist-check report report-page pictures pictures-e2e
 
 # Shows the test results. npx downloads it the first time.
 ALLURE ?= npx --yes allure@3.34.1
@@ -90,6 +92,12 @@ report:
 
 report-page:
 	$(ALLURE) awesome reports --single-file --output allure-report
+
+pictures:
+	cd ui && npx playwright show-report test/screens/playwright-report
+
+pictures-e2e:
+	cd ui && npx playwright show-report test/e2e/playwright-report
 
 $(ARGOCD_CLI):
 	@mkdir -p $(BIN)

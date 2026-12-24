@@ -5,8 +5,10 @@
 #   make smoke     pause, resume and clear through the Argo CD API, on both demos
 #   make e2e       pause and resume by clicking the extension in Argo CD,
 #                  checking the fork demo's real pods, data services included,
-#                  drain and come back. Headless; HEADED=1 opens the browser and
-#                  slows each step down so you can watch (PWSLOWMO=ms, default 400)
+#                  drain and come back, while the upstream demo goes through
+#                  running hours, on demand, conflicts and failures. Headless;
+#                  HEADED=1 opens a browser for each demo and slows each step
+#                  down so you can watch (PWSLOWMO=ms, default 400)
 #   make test      the whole cycle: up, smoke, e2e, then down even if a test
 #                  fails. KEEP=1 leaves the e2e setup running afterwards
 #   make clean     remove the demos and both downscalers, but keep Argo CD and the operators
@@ -351,10 +353,11 @@ smoke: context
 	@ARGO_URL=$(ARGO_URL) ARGO_NS=$(ARGO_NS) KUBE_CONTEXT=$(KUBE_CONTEXT) DATATIER=$(DATATIER) $(KEEPAWAKE) bash $(HERE)/smoke.sh
 
 # Save real Argo CD API responses as fixtures for the e2e fake.
-# The browser test: a Chromium window clicks PAUSE and RESUME in the extension on
-# the fork demo, and kubectl checks every pod, data tier included, drains and
-# comes back. The test is ui/test/e2e and uses the ui's Playwright, installed on
-# the first run.
+# The browser tests: Chromium clicks PAUSE and RESUME in the extension on the fork
+# demo, and kubectl checks every pod, data tier included, drains and comes back.
+# Beside it, the upstream demo goes through every other situation: running hours, on
+# demand, conflicts and failures. The tests are in ui/test/e2e and use the ui's
+# Playwright, installed on the first run.
 HEADED ?=
 # Ready pods in the fork demo when it runs: the demo's own 5, plus the data
 # services from GoKubeDownscaler's sample namespace (RabbitMQ 1,

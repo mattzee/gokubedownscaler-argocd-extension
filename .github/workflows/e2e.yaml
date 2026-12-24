@@ -1,6 +1,6 @@
 name: e2e
 
-# The browser test on a throwaway kind cluster: real Argo CD, the extension and
+# The browser tests on a throwaway kind cluster: real Argo CD, the extension and
 # real downscalers, brought up by e2e-setup/ as on a laptop.
 
 on:
@@ -71,7 +71,7 @@ jobs:
       - name: Bring up the e2e setup
         run: make test-e2e-up
 
-      - name: Run the browser test
+      - name: Run the browser tests
         run: make -C e2e-setup e2e
 
       # Lists every test on the run's summary page. The step above already fails
@@ -86,18 +86,13 @@ jobs:
           fail-on-error: false
           fail-on-empty: false
 
-      # One web page with the results, and a screenshot and trace if the test failed.
-      - name: Make the report page
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: make report-page
-
-      - name: Upload the report page
+      # A picture of every screen under its test, and a trace if one failed.
+      - name: Upload the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-report-e2e
-          path: allure-report/index.html
+          name: pictures-of-every-live-test
+          path: ui/test/e2e/playwright-report
           if-no-files-found: ignore
           retention-days: 14
 

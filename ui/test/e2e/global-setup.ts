@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {KUBE_CONTEXT} from './cluster';
 
-const APP = process.env.ARGO_APP_NAME || 'pause-demo-fork';
+const APPS = [process.env.ARGO_APP_NAME || 'pause-demo-fork', 'pause-demo-upstream', 'pause-demo-optout'];
 const ARGO_NS = process.env.ARGO_NS || 'argocd';
 const BUNDLE = 'dist/resources/extension-parking.js/extensions-parking.js';
 const UP = 'The e2e setup is not up. Bring it up once with: make -C e2e-setup up DOWNSCALER_DIR=<your GoKubeDownscaler checkout>';
@@ -36,7 +36,7 @@ export default function globalSetup(): void {
     const server = kubectl('config', 'view', '--minify', '-o', 'jsonpath={.clusters[0].cluster.server}');
     if (!/127\.0\.0\.1|localhost|kubernetes\.docker\.internal/.test(server)) throw new Error(`e2e setup: context ${KUBE_CONTEXT} points at ${server}, not a local cluster.`);
     check('Argo CD is not installed', () => kubectl('-n', ARGO_NS, 'get', 'deploy', 'argocd-server'), UP);
-    check(`the demo Application ${APP} is missing`, () => kubectl('-n', ARGO_NS, 'get', 'applications.argoproj.io', APP), UP);
+    for (const app of APPS) check(`the demo Application ${app} is missing`, () => kubectl('-n', ARGO_NS, 'get', 'applications.argoproj.io', app), UP);
 
     console.log('e2e setup: building the extension');
     execSync('npm run --silent build', {cwd: ui, stdio: 'inherit'});

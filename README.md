@@ -95,7 +95,7 @@ The tests come in four levels:
 | Unit | the ui code on its own | `ui/test/unit` | `make test-unit` |
 | Integration | the ui in React 16 and 19 against a fake Argo CD API, and the Lua actions through the argocd CLI | `ui/test/integration`, `actions/test` | `make test-integration` |
 | Screens | every screen, in both themes, against its approved picture | `ui/test/screens` | `make test-screens` |
-| End to end | the whole flow on real Argo CD and downscalers on a local cluster | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
+| End to end | pause and resume with the data services, and every situation in the design (running hours, on demand, conflicts, a stuck service, Argo CD out of reach), on real Argo CD and downscalers on a local cluster | `ui/test/e2e`, `e2e-setup/smoke.sh` | `make test-e2e` |
 
 Each level prepares what it needs before it runs, however you start it: from
 VS Code's Test Explorer, a terminal or make. You never build first by hand.
@@ -111,7 +111,7 @@ The end-to-end tests need the e2e setup running, which takes about 6 minutes to 
 
 ```bash
 make test-e2e-up      # bring up the setup, once
-make test-e2e-watch   # run the browser test, with the browser open and a video recorded
+make test-e2e-watch   # run the browser tests, with the browsers open and a video recorded
 make test-e2e-clean   # remove the demos and both downscalers when you have finished
 ```
 
@@ -126,33 +126,37 @@ at least two worker nodes; [`.github/kind/e2e-cluster.yaml`](.github/kind/e2e-cl
 is the one GitHub uses.
 
 `make test-e2e` does it all: it brings the setup up, runs a longer check and the browser
-test, and then removes everything again, Argo CD included. Add `HEADED=1` to watch the
+tests, and then removes everything again, Argo CD included. Add `HEADED=1` to watch the
 browser, `PWSLOWMO=2000` to slow each step to two seconds, and `KEEP=1` to leave the setup
 running. See [`e2e-setup/`](e2e-setup) for what it needs.
 
 `make test` runs unit, integration and screens, the same as CI.
 
-When a screen changes, `make test-screens` fails, and `make report` shows the approved
-picture, the new one and the difference. If the change was meant, run `make approve-screens`, look at the new pictures
-and commit them. Both run in Playwright's container, so they need Docker.
+When a screen changes, `make test-screens` fails, and `make pictures` shows the approved
+picture, the new one and the difference. If the change was meant, run `make approve-screens`,
+look at the new pictures and commit them. Both run in Playwright's container, so they need Docker.
 
-`make report` shows the last results in your browser. When a browser test fails, you
-also get a screenshot and a trace of it (only the screenshot from an end-to-end test with
+`make report` shows the last results in your browser. When a browser test fails, you also
+get a screenshot and a trace of it (only the screenshot from an end-to-end test with
 `HEADED=1`).
 Open a trace with `npx playwright show-trace trace.zip` or on
 [trace.playwright.dev](https://trace.playwright.dev). The Lua action tests only print
 their results in the terminal.
+
+`make pictures` shows every screen from the last `make test-screens`, and
+`make pictures-e2e` every screen the last end-to-end run reached, under its test.
 
 `make test-e2e-watch` records a video, for a presentation for example. With `make test-e2e`,
 add `VIDEO=1`. The videos are in `reports/e2e-files/`. The next run replaces them,
 so copy the ones you want to keep.
 
 On GitHub, every run lists its tests on the summary page. The full report is attached
-there as `test-report`: download it and open `index.html`.
+there as `test-report`, and the screens as `pictures-of-every-screen`: download one, unzip
+it and open `index.html`.
 
-The browser test also runs on GitHub, on a new kind cluster, when a pull request changes
-something it covers. Its report is attached as `test-report-e2e`. The workflow builds
-GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
+The end-to-end tests also run on GitHub, on a new kind cluster, when a pull request changes
+something they cover. Their report is attached as `pictures-of-every-live-test`. The
+workflow builds GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
 in [`.github/workflows/e2e.yaml`](.github/workflows/e2e.yaml).
 
 ```bash

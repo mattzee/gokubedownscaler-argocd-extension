@@ -10,15 +10,18 @@ import {defineConfig, devices} from '@playwright/test';
 const headed = process.env.HEADED === '1';
 // VIDEO=1 records every test, slowed down in the same way, to show to others.
 const video = process.env.VIDEO === '1';
-const size = {width: 1500, height: 950};
+// Wide enough for Argo CD's status bar to show the whole PAUSE item.
+const size = {width: 1700, height: 950};
 
 export default defineConfig({
     globalSetup: './global-setup.ts',
     testDir: '.',
     testMatch: '*.spec.ts',
     projects: [{name: 'e2e · needs the e2e setup'}],
-    workers: 1,
-    reporter: [['list'], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
+    // One for each demo: live.spec.ts uses the fork's, scenarios.spec.ts the stock one's.
+    workers: 2,
+    // The html report has a picture of every screen, under the test that reached it.
+    reporter: [['list'], ['html', {open: 'never', outputFolder: 'playwright-report'}], ['junit', {outputFile: '../../../reports/e2e.xml', includeProjectInTestName: true}]],
     outputDir: '../../../reports/e2e-files',
     use: {
         ...devices['Desktop Chrome'],
