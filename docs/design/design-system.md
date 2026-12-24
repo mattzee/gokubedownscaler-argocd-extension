@@ -6,7 +6,7 @@ Everything here comes from Argo CD v3.5.9 and argo-ui `c089d1d`. The SCSS variab
 
 Argo has a light theme and a dark theme. Argo wraps the app in `.theme-light` or `.theme-dark` (Auto picks one of them), and the status panel and flyout render inside that wrapper, so the extension follows Argo's class.
 
-Standing rule: in dark mode, backgrounds, text and borders use only Argo's themed tokens below, and status colours use only the accessible shades in the next section. Every new screen gets checked against this rule in both themes before it's built.
+Standing rule: in dark mode, backgrounds, text and borders use only Argo's themed tokens below, and coloured text uses only the shades under Coloured text. Every new screen gets checked against this rule in both themes before it's built.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
@@ -17,23 +17,32 @@ Standing rule: in dark mode, backgrounds, text and borders use only Argo's theme
 | panel-ground | `#EFF3F5` | `#28292A` | Sliding panel header and body |
 | border | `#DEE6EB` | `#495763` | Status panel dividers, detail-row rules |
 
-## Status colours, with accessible shades (agreed, not built yet)
+## Status colours
 
-Argo's status colours fail WCAG AA in places: for example, its green is 2.4:1 on white. We kept the hues and change the shade per theme so that each one passes 4.5:1. Where Argo's own colour already passes, we keep it.
+Status icons use Argo's own colours, the same in both themes. The word beside an icon is plain text (text-1), as in Argo's status panel.
+
+| Meaning | Colour, both themes |
+| --- | --- |
+| Running (success) | `#18BE94` |
+| Pausing, Resuming, and a service that is stopping or starting (running) | `#0DADEA` |
+| Paused (suspended) | `#766F94` |
+| Locked, Needs attention, Waiting (failed) | `#E96D76` |
+| Unknown | `#CCD6DD` |
+
+Status never relies on colour alone. Each state has its own glyph and a word.
+
+An earlier version used darker and lighter shades of these so that the coloured words were easy to read. Next to Argo's own icons they looked wrong, so the words are plain now and the icons match. The end-to-end test compares our icon and word with Argo's own APP HEALTH, in both themes.
+
+## Coloured text, with accessible shades
+
+Some of Argo's colours are too faint for text. For links, labels and error messages we kept the hue and changed the shade per theme, so that each one passes 4.5:1.
 
 | Meaning | Argo colour | Light (on `#FFFFFF`) | Dark (on `#303237`) |
 | --- | --- | --- | --- |
-| Running (success) | `#18BE94` | `#118366`, 4.7:1 (Argo 2.4:1) | `#18BE94`, 5.4:1 |
-| Pausing, Resuming (running) | `#0DADEA` | `#097DA9`, 4.7:1 (Argo 2.6:1) | `#0DADEA`, 5.0:1 |
-| Paused (suspended) | `#766F94` | `#766F94`, 4.7:1 | `#9D98B2`, 4.6:1 (Argo 2.7:1) |
-| Locked, Needs attention (failed) | `#E96D76` | `#DF2B38`, 4.6:1 (Argo 3.0:1) | `#EB7880`, 4.6:1 (Argo 4.2:1) |
+| Error messages (failed) | `#E96D76` | `#DF2B38`, 4.6:1 (Argo 3.0:1) | `#EB7880`, 4.6:1 (Argo 4.2:1) |
 | Links, outline buttons (teal-6) | `#00A2B3` | `#007F8D`, 4.8:1 (Argo 3.1:1) | `#00ABBD`, 4.6:1 (Argo 4.2:1) |
 | Section labels (gray-6) | `#6D7F8B` | `#667782`, 4.6:1 (Argo 4.2:1) | `#8E9DA7`, 4.6:1 (Argo 3.1:1) |
 | Primary button fill | `#6D7F8B` | `#5B6A75` under `#F8FBFB` text, 5.4:1 (Argo 4.0:1) | same |
-
-![Contrast check](images/contrast-check.png)
-
-Status never relies on colour alone. Each state has its own glyph and a word.
 
 ## Buttons
 
@@ -48,21 +57,17 @@ Argo's buttons have no dark variant, and Argo's hover (gray-5 `#8FA4B1`) fails c
 
 Duration pills use the same focus outline. A selected pill is filled with teal `#007F8D` in both themes, with a `#F8FBFB` label. The dark-theme teal `#00ABBD` is too light to carry a white label.
 
-## Colours in the Today bar and the services list
+## Colours in the exception card and the services list
 
 | Part | Light | Dark |
 | --- | --- | --- |
-| Today bar track (paused time) | border `#DEE6EB` | border `#495763` |
-| On schedule segment | `#118366` | `#18BE94` |
-| On demand segment | `#097DA9` | `#0DADEA` |
-| Now marker | text-2 `#363C4A`, 2px wide, with a 1px background-2 halo on each side so it stands out on a green segment | text-2 `#FFFFFF`, same halo |
-| Hour labels and legend text | label `#667782` | label `#8E9DA7` |
-| Paused legend swatch | track colour with a 1px gray-4 outline | track colour with a 1px gray-5 outline |
-| Row: Stopping, Starting | running `#097DA9` | `#0DADEA` |
-| Row: Running | success `#118366` | `#18BE94` |
-| Row: Paused | suspended `#766F94` | `#9D98B2` |
-| Row: Waiting | failed `#DF2B38` | `#EB7880` |
-| Row: Unknown | label `#667782` | `#8E9DA7` |
+| Exception card, paused: 3px left border and icon | paused `#766F94` | same |
+| Exception card, started: 3px left border and icon | success `#18BE94` | same |
+| Exception card title, and the state word in each row | text-1 | text-1 |
+| Row icon: Stopping, Starting | running `#0DADEA` | same |
+| Row icon: Running | success `#18BE94` | same |
+| Row icon: Paused | suspended `#766F94` | same |
+| Row icon: Waiting | failed `#E96D76` | same |
 | Row name | text-2 | text-2 |
 | Row type in brackets, count | label, text-1 | label, text-1 |
 

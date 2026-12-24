@@ -3,7 +3,7 @@ import type {Application, KubeEvent} from '../../src/types/argo';
 
 // The Argo CD client, faked: one namespace whose force-downtime and event list
 // each test sets.
-const fake = vi.hoisted(() => ({forceDowntime: '', events: [] as KubeEvent[], eventReads: 0}));
+const fake = vi.hoisted(() => ({forceDowntime: '', forceUptime: '', events: [] as KubeEvent[], eventReads: 0}));
 vi.mock('../../src/api/client', () => ({
     destNamespace: () => 'team-a-dev',
     getResource: async () => ({
@@ -13,7 +13,8 @@ vi.mock('../../src/api/client', () => ({
             name: 'team-a-dev',
             annotations: Object.assign(
                 {'namespace-pause/enabled': 'true', 'downscaler/uptime': 'Mon-Sun 00:00-24:00 UTC'},
-                fake.forceDowntime ? {'downscaler/force-downtime': fake.forceDowntime} : {}
+                fake.forceDowntime ? {'downscaler/force-downtime': fake.forceDowntime} : {},
+                fake.forceUptime ? {'downscaler/force-uptime': fake.forceUptime} : {}
             )
         }
     }),
@@ -38,6 +39,7 @@ const event = (user: string, action: string, at: string, ns = 'team-a-dev'): Kub
 beforeEach(() => {
     vi.useFakeTimers();
     fake.forceDowntime = '';
+    fake.forceUptime = '';
     fake.events = [];
     fake.eventReads = 0;
     app = newApp();
@@ -84,5 +86,20 @@ describe('who paused it, across pauses', () => {
         fake.forceDowntime = '2026-12-20T06:47:00Z - 2026-12-20T08:47:00Z';
         fake.events = [event('kim', 'pause', '2026-12-20T06:47:05Z', 'team-a-dev-2')];
         expect((await getStatus(app)).pausedBy).toBe('');
+    });
+
+    test('who resumed it is named too, and read once', async () => {
+        vi.setSystemTime(new Date('2026-12-20T06:47:30Z'));
+        fake.forceUptime = '2026-12-20T06:47:00Z - 2026-12-20T08:47:00Z';
+        fake.events = [event('kim', 'pause', '2026-12-20T06:46:30Z'), event('sam', 'resume', '2026-12-20T06:47:01Z')];
+        const st = await getStatus(app);
+        expect([st.resumedBy, st.pausedBy, st.exception]).toEqual(['sam', '', 'resumed']);
+        await getStatus(app);
+        expect(fake.eventReads).toBe(1);
+    });
+
+    test('on its schedule, the events are not read at all', async () => {
+        await getStatus(app);
+        expect(fake.eventReads).toBe(0);
     });
 });

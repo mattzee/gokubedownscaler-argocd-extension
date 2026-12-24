@@ -6,7 +6,7 @@ Every string the user sees. "Before" is the old wording from when the extension 
 
 - Plain words, no jargon: services, not workloads, apps or pods; settings, not force keys or windows.
 - No em-dashes. Short sentences that end with a full stop.
-- Times always carry their zone: "Starts again Fri, 08:00 NZDT."
+- Times are in the viewer's own zone and always carry its label: "Starts again Fri, 08:00 NZDT." Only the running hours stay in the schedule's zone.
 - Counts in services: "Stopping 2 services.", "1 of 3 services ready."
 - Say what to check or change. Don't send people to someone else.
 - Say namespace, never environment. Name it once per surface.
@@ -32,13 +32,14 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Flyout, running: button | PARK NOW | PAUSE UNTIL FRI, 08:00 NZDT · PAUSE FOR 2H · PAUSE UNTIL END OF DAY · PAUSE INDEFINITELY |
 | Flyout, paused | START IT NOW FOR · START FOR 2H | RESUME IT NOW FOR (1h · 2h · 4h · End of day) · RESUME FOR 2H |
 | Flyout, on demand | EXTEND TO · EXTEND TO 2H | KEEP RUNNING FOR · KEEP RUNNING FOR 2H |
-| Flyout link | Park it now instead › | Put it back on its normal schedule › (not built yet: the code says "Pause it now instead ›") |
+| Exception card, paused | (none) | EXCEPTION TO THE SCHEDULE · Paused by `<user>`, or Paused by hand · Until 21:47 NZDT. Then it goes back to its schedule. With no end: Until someone resumes it. |
+| Exception card, started | (none) | EXCEPTION TO THE SCHEDULE · Started by `<user>`, or Started by hand · Until 21:47 NZDT. Then it goes back to its schedule. With no running hours: Then it pauses again. |
+| Exception card link | Park it now instead › | Put it back on its schedule › · with no running hours, once started: Pause it now › |
 | Conflict box | BOTH FORCE KEYS ARE SET · CLEAR BOTH WINDOWS | TWO SETTINGS CONFLICT · CLEAR BOTH SETTINGS. Text: Pause and keep-running are both set, so nothing will change until one is cleared. If you're not sure which to keep, clear both and it goes back to its normal schedule. |
 | Locked button | CLEAR FORCE VALUE | CLEAR THE SETTING |
-| Schedule row | Uptime · on demand only · — | Running hours · None |
+| Schedule row | Uptime · on demand only · — | Running hours · Every day, all day · Mon-Fri 07:00-19:00 · None, only on demand |
 | Flyout services list | (none) | SERVICES · rows: Stopping, Starting, Running, Paused, Waiting · count "2 of 2" · "28 more services, all running. Show all ›" · "Updates every 5 seconds." (not built yet) |
 | Flyout summary, steady | (none) | All 5 services are running. Show services › · All 5 services are paused. Show services › (not built yet) |
-| TODAY bar, other zone | (none) | Times in your zone, EST. The schedule is set in Pacific/Auckland. |
 | DEFINED IN, schedule in Git | (none) | Git (read only here) |
 | DEFINED IN, schedule set on the cluster | (none) | The cluster, not Git |
 | DEFINED IN, Argo CD can't show the Git copy | (none) | (row left out) |
@@ -57,8 +58,8 @@ Every string the user sees. "Before" is the old wording from when the extension 
 | Status value, schedule | Paused by schedule | Caption: Starts again Mon 07:00 NZDT. |
 | Status caption, person | Paused | By `<user>` 25 min ago. Starts again Mon 07:00 NZDT. Without a name: Starts again Mon 07:00 NZDT. |
 | Locked caption | Paused until someone resumes it. | Paused by `<user>` until someone resumes it. Without a name: Paused until someone resumes it. |
-| Flyout, paused (first hour) | (none) | PAUSED: By `<user>`, 25 minutes ago |
-| Flyout, paused (after an hour) | (none) | PAUSED: Fri 19:35 NZDT (no name, and no line about who) |
+| Exception card (first hour) | (none) | Paused by `<user>` · Started by `<user>` |
+| Exception card (after an hour) | (none) | Paused by hand · Started by hand (no name) |
 | App view schedule | (none) | LAST CHANGE: Paused by schedule, Fri 19:00 NZDT |
 
 ## Names behind the UI

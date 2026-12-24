@@ -2,11 +2,25 @@ import {pausePlan} from '../core/plan';
 import {PAUSE_DURATIONS, UNTIL_WAKE} from './durations';
 import type {PauseStatus} from '../core/status';
 import {changing, summaryLine, type ServiceRow} from '../core/services';
-import {ago, schedDay, schedTime} from './format';
+import {endOfDay, viewerZone} from '../core/time';
+import {ago, zonedDayText, zonedTimeText} from './format';
 import {C} from './theme';
 
 export type Phase = 'scheduled' | 'ondemand' | 'paused' | 'misconfigured' | 'pinned' | 'pausing' | 'resuming' | 'resuming-capacity' | 'unknown';
 export type Primary = 'resume' | 'pause' | 'clear' | 'none';
+
+// The exception card: who paused or started it by hand, until when, and the link
+// that ends it.
+export interface ExceptionView {
+    color: string;
+    icon: string;
+    title: string;
+    text: string;
+    // '' when there is nothing to offer: paused, with no running hours to go back to.
+    link: string;
+    // What the link does: 'clear' goes back to the schedule, 'pause' pauses it.
+    action: 'clear' | 'pause';
+}
 
 // Everything a renderer needs for one phase: colour, glyph, copy, and which
 // controls to offer.
@@ -34,11 +48,11 @@ export interface PhaseView {
     pauseNote: string;
     // The until-resume choice shown as the time it ends, e.g. "Until Fri, 08:00 NZDT".
     untilLabel: string;
-    // A pause or on-demand window is set: offer to clear it and follow the schedule.
-    showScheduleLink: boolean;
-    // The PAUSED detail row: "By sam.lee, 25 minutes ago", or when it started
-    // when Argo CD no longer names who. Empty unless someone paused it.
-    pausedRow: string;
+    // The flyout's NEXT CHANGE row: what the schedule itself does next, whatever
+    // anyone has paused or resumed by hand.
+    scheduleNext: string;
+    // The flyout's exception card, while someone has paused or resumed it by hand.
+    exception: ExceptionView | null;
     // The app view's LAST CHANGE row: "Paused by schedule, Fri 19:00 NZDT".
     lastChange: string;
     // Services are stopping, starting or waiting, so the flyout lists them.
@@ -70,10 +84,46 @@ export function phaseOf(state: string | undefined): Phase {
     }
 }
 
+// A time, with the day when it isn't today.
+const timeOrDay = (at: string, now: number, zone: string): string => (Date.parse(at) <= endOfDay(now, zone) ? zonedTimeText(at, zone) : zonedDayText(at, zone));
+
+function exceptionOf(status: ViewInput, now: number, zone: string): ExceptionView | null {
+    const hasHours = !!status.uptime;
+    if (status.exception === 'paused') {
+        return {
+            color: C.paused,
+            icon: 'fa-pause-circle',
+            title: status.pausedBy ? `Paused by ${status.pausedBy}` : 'Paused by hand',
+            text: status.openEnded ? 'Until someone resumes it.' : `Until ${timeOrDay(status.nextWake || '', now, zone)}.${hasHours ? ' Then it goes back to its schedule.' : ''}`,
+            link: hasHours ? 'Put it back on its schedule ›' : '',
+            action: 'clear'
+        };
+    }
+    if (status.exception === 'resumed') {
+        return {
+            color: C.success,
+            icon: 'fa-clock',
+            title: status.resumedBy ? `Started by ${status.resumedBy}` : 'Started by hand',
+            text: `Until ${timeOrDay(status.comesDownAt || '', now, zone)}. ${hasHours ? 'Then it goes back to its schedule.' : 'Then it pauses again.'}`,
+            link: hasHours ? 'Put it back on its schedule ›' : 'Pause it now ›',
+            action: hasHours ? 'clear' : 'pause'
+        };
+    }
+    return null;
+}
+
+// What the schedule does next: "19:00 NZDT, pauses", "Mon, 07:00 NZDT, starts again".
+function scheduleNextOf(status: ViewInput, now: number, zone: string): string {
+    const at = status.scheduleChange;
+    if (!at) return 'None';
+    return status.scheduledUp ? `${timeOrDay(at, now, zone)}, pauses` : `${zonedDayText(at, zone)}, starts again`;
+}
+
+// Every time is in the viewer's own zone, with its label; `zone` is for tests.
 // The phase for a status, and its colour, glyph and copy, filled in from the
 // status fields. The in-between phases (pausing, resuming, resuming-capacity)
 // come from status.transition. Wording follows docs/design/wording.md.
-export function view(status: ViewInput, now: number = Date.now()): PhaseView {
+export function view(status: ViewInput, now: number = Date.now(), zone: string = viewerZone()): PhaseView {
     let phase = phaseOf(status.state);
     // The annotations say what the namespace should be doing; status.transition
     // says whether the cluster has caught up. Argo tree health cannot answer
@@ -85,9 +135,8 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         // No transition recorded: infer pausing from the pod count.
         phase = 'pausing';
     }
-    const tz = status.timezone || '';
-    const comesDown = status.comesDownAt ? schedTime(status.comesDownAt, tz) : '';
-    const wake = status.nextWake ? schedDay(status.nextWake, tz) : '';
+    const comesDown = status.comesDownAt ? zonedTimeText(status.comesDownAt, zone) : '';
+    const wake = status.nextWake ? zonedDayText(status.nextWake, zone) : '';
     const warn0 = (status.warnings && status.warnings[0]) || '';
     const since = status.since || '';
     const started = since ? ago(since, now) : '';
@@ -95,7 +144,7 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     const rows: ServiceRow[] = status.services || [];
     const who = status.pausedBy || '';
     const bySchedule = !!status.bySchedule;
-    const sinceDay = since ? schedDay(since, tz) : '';
+    const sinceDay = since ? zonedDayText(since, zone) : '';
 
     const base: PhaseView = {
         phase,
@@ -118,8 +167,8 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         pauseDefault: '',
         pauseNote: '',
         untilLabel: '',
-        showScheduleLink: false,
-        pausedRow: '',
+        scheduleNext: scheduleNextOf(status, now, zone),
+        exception: exceptionOf(status, now, zone),
         lastChange: '',
         listServices: rows.some(changing),
         servicesSummary: rows.length ? summaryLine(rows) : ''
@@ -131,7 +180,7 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     }
     const plan = pausePlan(status, now);
     const wakeAhead = plan.kind === 'until';
-    base.untilLabel = plan.kind === 'until' ? `Until ${schedDay(new Date(plan.until * 1000).toISOString(), tz)}` : '';
+    base.untilLabel = plan.kind === 'until' ? `Until ${zonedDayText(new Date(plan.until * 1000).toISOString(), zone)}` : '';
     const pauseOptions = wakeAhead ? [UNTIL_WAKE, ...PAUSE_DURATIONS] : PAUSE_DURATIONS;
     const pauseDefault = wakeAhead ? UNTIL_WAKE : '2h';
     const pauseNote = 'Pausing stops every service in this namespace.';
@@ -162,7 +211,6 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             showResume: true,
             resumeTitle: 'KEEP RUNNING FOR',
             resumeNote: 'Counts from now, not from the current end time.',
-            showScheduleLink: true,
             actionLabel: 'KEEP RUNNING',
             primary: 'resume',
             pauseDefault: wakeAhead ? UNTIL_WAKE : ''
@@ -177,6 +225,7 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
             sub: pinned ? warn0 || 'A setting keeps it as it is, whatever its schedule says.' : 'Two settings conflict. Nothing will change.',
             detail: pinned ? warn0 || 'A setting keeps it as it is, whatever its schedule says.' : 'Two settings conflict, so nothing will change.',
             nextTransition: 'None',
+            scheduleNext: 'None',
             showMisconfig: !pinned,
             actionLabel: pinned ? 'CLEAR THE SETTING' : 'CLEAR BOTH SETTINGS',
             primary: 'clear'
@@ -218,12 +267,13 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
     }
     if (phase === 'unknown') {
         return Object.assign(base, {
-            color: C.label,
+            color: C.unknown,
             icon: 'fa-circle-question',
             label: 'Unknown',
             sub: "This panel can't read its current state.",
             detail: "This panel can't tell whether the namespace is running or paused. Check the namespace in Argo CD.",
             nextTransition: 'None',
+            scheduleNext: 'None',
             primary: 'none'
         });
     }
@@ -251,11 +301,6 @@ export function view(status: ViewInput, now: number = Date.now()): PhaseView {
         showResume: true,
         resumeTitle: 'RESUME IT NOW FOR',
         resumeNote: 'Ready in about three minutes. It pauses again when the time is up.',
-        // Paused by a pause window rather than by the schedule.
-        showScheduleLink: !!status.forceDowntime,
-        // Who and when, for a pause someone made. Only the time when Argo CD
-        // no longer has the event.
-        pausedRow: bySchedule ? '' : who ? `By ${who}${started ? ', ' + started : ''}` : sinceDay,
         actionLabel: 'RESUME',
         primary: 'resume'
     });

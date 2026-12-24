@@ -1,6 +1,6 @@
 # Screens
 
-Each screen is shown in light and dark, using the accessible colour shades. The code still uses Argo's exact colours until that change is built. The example namespace is `team-a-dev`, with running hours of Mon to Fri, 07:00 to 19:00, Pacific/Auckland.
+Each screen is shown in light and dark. The pictures are from before the status colours changed: icons now use Argo's own colours, and the words beside them are plain text (see [design-system.md](design-system.md)). The screens as they really look are in `ui/test/screens/approved`. The example namespace is `team-a-dev`, with running hours of Mon to Fri, 07:00 to 19:00, Pacific/Auckland.
 
 ## Status panel item
 
@@ -26,9 +26,21 @@ The PAUSE item sits at the end of Argo's Application status panel, after APP HEA
 
 ## Flyout
 
-The flyout is Argo's sliding panel. The first box names the namespace, which is the only place the name appears, and shows the state. The second box holds the one action that makes sense right now. The right column shows the schedule and a bar for today.
+The flyout is Argo's sliding panel. The first box names the namespace, which is the only place the name appears, and shows the state. The second box holds the one action that makes sense right now. The right column shows the schedule and, while someone has paused or started it by hand, the exception to it.
 
-The TODAY bar shows the viewer's own day in their own zone, so someone in Canada sees when the namespace runs during their day, not New Zealand's. Whether it runs is still worked out from the schedule's zone. When the two zones differ, a line under the label says "Times in your zone, EST. The schedule is set in Pacific/Auckland." On a daylight-saving day the bar is 23 or 25 hours long. Running hours and next change keep the schedule's zone, with its label.
+### Schedule card and exception card
+
+| Light | Dark |
+| --- | --- |
+| ![](images/schedule-and-exception-light.png) | ![](images/schedule-and-exception-dark.png) |
+
+The schedule card only changes when the schedule does. Pausing or starting a namespace by hand doesn't alter it: NEXT CHANGE is always what the schedule itself does next. Running hours are in plain words, such as "Every day, all day" or "Mon-Fri 07:00-19:00". They stay in the schedule's own zone, which the TIMEZONE row names. With no running hours the card says "None, only on demand" and leaves the timezone out.
+
+The exception card is there only while someone has paused or started the namespace by hand. It says who and until when, and has the link that ends it. With no running hours there is no schedule to go back to, so a started namespace offers "Pause it now ›" and a paused one has no link.
+
+Every other time in the panel is in the viewer's own zone, with its label, so someone in Canada sees Canadian times.
+
+The flyout pictures below are from before these cards. They still show the TODAY bar, which is gone, and the PAUSED row and schedule link in the left column, which moved to the exception card.
 
 ### Running on schedule
 
@@ -40,7 +52,7 @@ The user picks how long to pause for. "Until `<next start>`" is preselected beca
 
 ### Running on demand
 
-The time counts from now, not from the current end time. The link puts it back on its normal schedule. Not built yet: the code's link still says "Pause it now instead ›".
+The time counts from now, not from the current end time.
 
 | Light | Dark |
 | --- | --- |
@@ -48,7 +60,7 @@ The time counts from now, not from the current end time. The link puts it back o
 
 ### Paused by a person, within the last hour (not built yet)
 
-The name and time come from Argo CD's own record of the action. See [decisions.md](decisions.md#who-paused-it).
+The name comes from Argo CD's own record of the action, and shows on the exception card. See [decisions.md](decisions.md#who-paused-it).
 
 | Light | Dark |
 | --- | --- |
@@ -56,7 +68,7 @@ The name and time come from Argo CD's own record of the action. See [decisions.m
 
 ### Paused by a person, more than an hour ago (not built yet)
 
-Kubernetes has deleted Argo's event by now, so the flyout shows only when the pause started, with nothing about who. The same happens when someone paused it outside Argo CD, for example with kubectl.
+Kubernetes has deleted Argo's event by now, so the card says "Paused by hand", with nothing about who. The same happens when someone paused it outside Argo CD, for example with kubectl.
 
 | Light | Dark |
 | --- | --- |

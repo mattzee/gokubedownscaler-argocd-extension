@@ -1,10 +1,10 @@
 import * as React from 'react';
 import {countText, MAX_ROWS, missedLine, moreLine, sortRows, waitingLine, type ServiceRow, type ServiceState} from '../core/services';
-import {viewerZone} from '../core/time';
 import type {ScheduleSource} from '../core/status';
-import {todayBar, type Kind} from '../core/today';
+import {runningHours} from '../core/schedule';
 import {glyph, interactive} from './parts';
 import {C} from './theme';
+import type {ExceptionView} from './view';
 
 // A white box: Argo's background-2, 30px padding, 4px radius.
 export function Box({children, label, style}: {children: React.ReactNode; label?: string; style?: React.CSSProperties}) {
@@ -50,7 +50,7 @@ function Row({r, now, last}: {r: ServiceRow; now: number; last: boolean}) {
     const s = STATE[r.state];
     return (
         <li style={{display: 'flex', alignItems: 'center', gap: '16px', padding: '12px 0', borderBottom: last ? 'none' : '1px solid ' + C.border, fontSize: '13px'}}>
-            <span style={{flex: '0 0 28%', display: 'flex', alignItems: 'center', gap: '8px', color: s.color}}>
+            <span style={{flex: '0 0 28%', display: 'flex', alignItems: 'center', gap: '8px', color: C['text-1']}}>
                 {glyph(s.icon, s.color)}
                 <span>{s.word}</span>
             </span>
@@ -103,10 +103,11 @@ export interface ScheduleProps {
 const DEFINED_IN: Record<ScheduleSource, string> = {'git': 'Git (read only here)', 'cluster': 'The cluster, not Git', '': ''};
 
 export function ScheduleRows({uptime, source, timezone, nextChange, lastChange}: ScheduleProps) {
-    // When Argo CD can't say where the schedule comes from, the row is left out.
+    // A row with nothing to say is left out: the timezone when there are no
+    // running hours, or where the schedule is defined when Argo CD can't tell us.
     const rows: [string, string][] = [
-        ['RUNNING HOURS', uptime || 'None'],
-        ['TIMEZONE', timezone || 'None'],
+        ['RUNNING HOURS', runningHours(uptime)],
+        ['TIMEZONE', timezone],
         ['NEXT CHANGE', nextChange || 'None'],
         ['LAST CHANGE', lastChange || ''],
         ['DEFINED IN', DEFINED_IN[source]]
@@ -129,85 +130,23 @@ export function ScheduleBox(props: ScheduleProps) {
     );
 }
 
-const KIND_COLOR: Record<Kind, string> = {schedule: C.success, demand: C.running, paused: C.track};
-const KIND_WORD: Record<Kind, string> = {schedule: 'on schedule', demand: 'on demand', paused: 'paused'};
-
-// The TODAY bar: the viewer's own day, coloured by why it runs, with a marker
-// for now. The model (core/today.ts) works out the day, segments and labels.
-export function TodayBar({uptime, timezone, forceUptime, forceDowntime, now}: {uptime: string; timezone: string; forceUptime: string; forceDowntime: string; now: number}) {
-    const tz = viewerZone();
-    // Recomputed per minute, not per render: it samples every minute of the day.
-    const minute = Math.floor(now / 60000);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- now is covered by minute
-    const m = React.useMemo(() => todayBar(uptime, forceUptime, forceDowntime, tz, timezone, now), [uptime, forceUptime, forceDowntime, tz, timezone, minute]);
-    const {dayStart, dayEnd, segs} = m;
-    const span = dayEnd - dayStart;
-    const pct = (t: number) => `${((100 * (t - dayStart)) / span).toFixed(3)}%`;
+// Shown under the schedule only while someone has paused or started it by hand.
+export function ExceptionBox({exception, onLink}: {exception: ExceptionView; onLink: (() => void) | null}) {
     return (
-        <Box label='Today'>
-            <SectionLabel>TODAY</SectionLabel>
-            {m.note && <div style={{fontSize: '12px', color: C['text-1'], marginTop: '-8px', marginBottom: '12px'}}>{m.note}</div>}
-            <div role='img' aria-label={m.summary} style={{position: 'relative', height: '22px', borderRadius: '4px', overflow: 'hidden', background: C.track}}>
-                {segs
-                    .filter(s => s.kind !== 'paused')
-                    .map(s => (
-                        <div
-                            key={s.from}
-                            style={{
-                                position: 'absolute',
-                                top: 0,
-                                bottom: 0,
-                                left: pct(s.from),
-                                width: `${((100 * (s.to - s.from)) / span).toFixed(3)}%`,
-                                background: KIND_COLOR[s.kind]
-                            }}
-                        />
-                    ))}
-                {now >= dayStart && now < dayEnd && (
-                    <div
-                        style={{
-                            position: 'absolute',
-                            top: 0,
-                            bottom: 0,
-                            left: pct(now),
-                            width: '2px',
-                            marginLeft: '-1px',
-                            background: C['text-2'],
-                            boxShadow: '0 0 0 1px ' + C['bg-2']
-                        }}
-                    />
-                )}
+        <Box label='Exception to the schedule' style={{borderLeft: '3px solid ' + exception.color}}>
+            <SectionLabel>EXCEPTION TO THE SCHEDULE</SectionLabel>
+            <div style={{display: 'flex', alignItems: 'center', gap: '8px', fontSize: '18px', fontWeight: 500}}>
+                {glyph(exception.icon, exception.color)}
+                <span style={{minWidth: 0, overflowWrap: 'anywhere'}}>{exception.title}</span>
             </div>
-            <div aria-hidden='true' style={{position: 'relative', height: '18px', marginTop: '8px', fontSize: '12px', color: C.label}}>
-                {m.labels.map(({at: t, text, align}) => (
-                    <span
-                        key={t}
-                        style={
-                            Object.assign(
-                                {position: 'absolute', whiteSpace: 'nowrap'},
-                                align === 'start' ? {left: 0} : align === 'end' ? {right: 0} : {left: pct(t), transform: 'translateX(-50%)'}
-                            ) as React.CSSProperties
-                        }>
-                        {text}
-                    </span>
-                ))}
-            </div>
-            <div aria-hidden='true' style={{display: 'flex', flexWrap: 'wrap', gap: '14px', marginTop: '14px', fontSize: '12px', color: C['text-1']}}>
-                {(['schedule', 'demand', 'paused'] as Kind[]).map(k => (
-                    <span key={k} style={{display: 'flex', alignItems: 'center', gap: '6px'}}>
-                        <span
-                            style={{
-                                width: '10px',
-                                height: '10px',
-                                borderRadius: '2px',
-                                background: KIND_COLOR[k],
-                                boxShadow: k === 'paused' ? 'inset 0 0 0 1px ' + C.border : 'none'
-                            }}
-                        />
-                        {KIND_WORD[k].charAt(0).toUpperCase() + KIND_WORD[k].slice(1)}
-                    </span>
-                ))}
-            </div>
+            <div style={{fontSize: '14px', marginTop: '10px', lineHeight: 1.5}}>{exception.text}</div>
+            {exception.link && (
+                <div style={{marginTop: '16px', fontSize: '14px'}}>
+                    <a className='pz-link' {...interactive(onLink)}>
+                        {exception.link}
+                    </a>
+                </div>
+            )}
         </Box>
     );
 }

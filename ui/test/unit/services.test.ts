@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest';
 import {countText, MAX_ROWS, moreLine, serviceRows, sortRows, summaryLine, waitingByWorkload, waitingLine, type ServiceRow} from '../../src/core/services';
-import {pauseEventUser, scheduleSourceOf} from '../../src/core/status';
+import {actionUser, scheduleSourceOf} from '../../src/core/status';
 import type {Workload} from '../../src/core/workloads';
 import type {KubeObject, ResourceNode} from '../../src/types/argo';
 
@@ -122,12 +122,12 @@ describe('the list around the rows', () => {
     });
 });
 
-describe('pauseEventUser', () => {
+describe('actionUser', () => {
     const from = Date.parse('2026-07-15T09:35:00Z');
     const ev = (message: string, at: string) => ({reason: 'ResourceActionRan', message, lastTimestamp: at});
 
     test('the pause event at the start of the window names who', () => {
-        expect(pauseEventUser([ev('sam.lee ran action pause on resource /Namespace/team-a-dev', '2026-07-15T09:35:01Z')], 'team-a-dev', from)).toBe('sam.lee');
+        expect(actionUser([ev('sam.lee ran action pause on resource /Namespace/team-a-dev', '2026-07-15T09:35:01Z')], 'pause', 'team-a-dev', from)).toBe('sam.lee');
     });
 
     test('an older pause, a resume, another namespace or an unknown user names nobody', () => {
@@ -137,7 +137,7 @@ describe('pauseEventUser', () => {
             ev('kim ran action pause on resource /Namespace/team-b-dev', '2026-07-15T09:35:00Z'),
             ev('Unknown user ran action pause on resource /Namespace/team-a-dev', '2026-07-15T09:35:00Z')
         ];
-        expect(pauseEventUser(events, 'team-a-dev', from)).toBe('');
+        expect(actionUser(events, 'pause', 'team-a-dev', from)).toBe('');
     });
 
     test('an open-ended pause takes the latest pause event', () => {
@@ -145,7 +145,7 @@ describe('pauseEventUser', () => {
             ev('kim ran action pause on resource /Namespace/team-a-dev', '2026-07-15T08:00:00Z'),
             ev('sam.lee ran action pause on resource /Namespace/team-a-dev', '2026-07-15T09:00:00Z')
         ];
-        expect(pauseEventUser(events, 'team-a-dev', null)).toBe('sam.lee');
+        expect(actionUser(events, 'pause', 'team-a-dev', null)).toBe('sam.lee');
     });
 });
 

@@ -49,6 +49,9 @@ export interface PauseStatus {
     workloads: Workload[];
     // The flyout's services list, one row per service.
     services: ServiceRow[];
+    // When each workload's oldest pod started waiting for the cluster to place it
+    // (epoch ms), by "Kind/name".
+    waiting: Record<string, number>;
     // When this status was read (epoch ms), so renders stay pure and agree on "now".
     at: number;
     transition: Transition;
@@ -60,6 +63,14 @@ export interface PauseStatus {
     // Who paused it, from Argo CD's action event, or '' when Argo CD no longer
     // has the event (or never had one, as when it was paused with kubectl).
     pausedBy: string;
+    // The same for someone who resumed it on demand.
+    resumedBy: string;
+    // Someone paused or resumed it by hand, and that still holds: '' when it
+    // follows its schedule.
+    exception: 'paused' | 'resumed' | '';
+    // When the schedule itself next pauses or resumes it, whatever anyone has
+    // done by hand (RFC3339). '' when it never does.
+    scheduleChange: string;
     // Services in the tree that Argo CD wouldn't show, so the list leaves them out.
     missedServices: number;
     warnings: string[];
@@ -77,27 +88,27 @@ export interface StatusInput {
     nodes?: ResourceNode[];
     // Original counts read from operator resources, keyed "Kind/name".
     ownerOriginals?: Record<string, number | null>;
-    // The Application's events, to find who paused it.
+    // The Application's events, to find who paused or resumed it.
     events?: KubeEvent[];
     scheduleSource?: ScheduleSource;
 }
 
 // Argo CD writes "<user> ran action pause on resource /Namespace/<ns>" when
-// someone runs the pause action (server/application/application.go).
-const PAUSE_EVENT = /^(.+) ran action pause on resource \/Namespace\/(.+)$/;
+// someone runs an action (server/application/application.go).
+const ACTION_EVENT = /^(.+) ran action (pause|resume) on resource \/Namespace\/(.+)$/;
 const MATCH_WINDOW = 2 * MIN;
 
 const eventTime = (e: KubeEvent): number => Date.parse(e.eventTime || e.lastTimestamp || e.firstTimestamp || (e.metadata && e.metadata.creationTimestamp) || '');
 
-// The person behind the current pause. With a window, the event must be within
+// The person behind the current pause or resume. With a window, the event must be within
 // two minutes of its start, because the action writes the window as it runs.
 // An open-ended pause takes the latest pause event.
-export function pauseEventUser(events: KubeEvent[] | null | undefined, namespace: string, windowStart: number | null): string {
+export function actionUser(events: KubeEvent[] | null | undefined, action: 'pause' | 'resume', namespace: string, windowStart: number | null): string {
     let best: {user: string; at: number} | null = null;
     (events || []).forEach(e => {
         if (e.reason !== 'ResourceActionRan') return;
-        const m = PAUSE_EVENT.exec((e.message || '').trim());
-        if (!m || m[2] !== namespace || m[1] === 'Unknown user') return;
+        const m = ACTION_EVENT.exec((e.message || '').trim());
+        if (!m || m[2] !== action || m[3] !== namespace || m[1] === 'Unknown user') return;
         const at = eventTime(e);
         if (isNaN(at)) return;
         if (windowStart != null) {
@@ -148,11 +159,15 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         unschedulablePods: 0,
         workloads: [],
         services: [],
+        waiting: {},
         at: now,
         transition: '',
         since: '',
         bySchedule: false,
         pausedBy: '',
+        resumedBy: '',
+        exception: '',
+        scheduleChange: '',
         missedServices: 0,
         warnings: []
     };
@@ -169,6 +184,8 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
     }
     if (ws.length) st.timezone = ws[0].tz;
     st.scheduledUp = isUp(ws, now);
+    const change = st.scheduledUp ? nextScheduledDown(ws, now) : nextUptimeStart(ws, now);
+    if (change != null) st.scheduleChange = iso(change);
 
     const fu = parseForce(st.forceUptime, now);
     const fd = parseForce(st.forceDowntime, now);
@@ -178,8 +195,7 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
-            timeZoneName: 'short',
-            timeZone: st.timezone || undefined
+            timeZoneName: 'short'
         }).format(new Date(ms));
     if (fu.active && fd.active) {
         st.state = 'misconfigured';
@@ -246,10 +262,15 @@ export function deriveStatus(inp: StatusInput): PauseStatus {
         }
     }
     if (st.state === 'paused' && fd.active) {
-        st.pausedBy = pauseEventUser(inp.events, st.namespace, fd.absolute ? fd.from : null);
+        st.exception = 'paused';
+        st.pausedBy = actionUser(inp.events, 'pause', st.namespace, fd.absolute ? fd.from : null);
+    } else if (st.state === 'on-demand-up' && fu.absolute) {
+        st.exception = 'resumed';
+        st.resumedBy = actionUser(inp.events, 'resume', st.namespace, fu.from);
     }
 
     const heading = headingOf(st.state);
-    st.services = serviceRows(st.workloads, heading, heading === 'up' ? waitingByWorkload(inp.nodes || inp.pods) : null, inp.ownerOriginals);
+    if (heading === 'up') st.waiting = waitingByWorkload(inp.nodes || inp.pods);
+    st.services = serviceRows(st.workloads, heading, st.waiting, inp.ownerOriginals);
     return st;
 }

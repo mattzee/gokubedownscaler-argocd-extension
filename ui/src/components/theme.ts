@@ -4,13 +4,25 @@
 // a CSS variable, set once per theme here, and components use var(...) only.
 //
 // Backgrounds, text and borders are Argo's own themed tokens (argo-ui
-// theme.scss). Status colours are the accessible shades from
-// docs/design/design-system.md: Argo's hues, a shade per theme that reaches
-// 4.5:1. No other colours.
+// theme.scss). Status icons use Argo's own status colours, the same in both
+// themes, and the word beside an icon is plain text, as in Argo. Links, labels
+// and error messages are text, so they use a shade of Argo's hue that reaches
+// 4.5:1. See docs/design/design-system.md. No other colours.
 
 type Tokens = Record<string, string>;
 
+// Argo CD's status colours (ui/src/app/shared/components/colors.ts). For icons and
+// edges only: as text, some are too faint to read.
+const STATUS: Tokens = {
+    success: '#18BE94',
+    running: '#0DADEA',
+    paused: '#766F94',
+    failed: '#E96D76',
+    unknown: '#CCD6DD'
+};
+
 const LIGHT: Tokens = {
+    ...STATUS,
     // Argo's themed tokens
     'bg-1': '#DEE6EB',
     'bg-2': '#FFFFFF',
@@ -18,11 +30,8 @@ const LIGHT: Tokens = {
     'text-1': '#495763',
     'text-2': '#363C4A',
     'border': '#DEE6EB',
-    // Status shades
-    'success': '#118366',
-    'running': '#097DA9',
-    'paused': '#766F94',
-    'failed': '#DF2B38',
+    // Coloured text
+    'error': '#DF2B38',
     'link': '#007F8D',
     'label': '#667782',
     // Buttons and pills
@@ -31,22 +40,18 @@ const LIGHT: Tokens = {
     'btn-fg': '#F8FBFB',
     'btn-off-bg': '#DEE6EB',
     'btn-off-fg': '#8FA4B1',
-    'pill-on': '#007F8D',
-    // TODAY bar
-    'track': '#DEE6EB'
+    'pill-on': '#007F8D'
 };
 
 const DARK: Tokens = {
+    ...STATUS,
     'bg-1': '#100F0F',
     'bg-2': '#303237',
     'ground': '#28292A',
     'text-1': '#DEE6EB',
     'text-2': '#FFFFFF',
     'border': '#495763',
-    'success': '#18BE94',
-    'running': '#0DADEA',
-    'paused': '#9D98B2',
-    'failed': '#EB7880',
+    'error': '#EB7880',
     'link': '#00ABBD',
     'label': '#8E9DA7',
     'btn-bg': '#5B6A75',
@@ -54,8 +59,7 @@ const DARK: Tokens = {
     'btn-fg': '#F8FBFB',
     'btn-off-bg': '#495763',
     'btn-off-fg': '#8E9DA7',
-    'pill-on': '#007F8D',
-    'track': '#495763'
+    'pill-on': '#007F8D'
 };
 
 const vars = (t: Tokens): string =>

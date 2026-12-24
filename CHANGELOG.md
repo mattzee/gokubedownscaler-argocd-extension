@@ -43,6 +43,14 @@ called pause, and the thing paused is called a namespace.
 - **Back to the schedule.** From a park window, an indefinite park or an
   on-demand window, one link drops the window and hands the namespace back to
   its schedule.
+- **Exceptions stand apart from the schedule.** While someone has paused or
+  started a namespace by hand, a card under the schedule says who, until when,
+  and has the link that ends it. The schedule itself never changes with it, and
+  its running hours are in plain words.
+- **Times are in your own zone.** Every time in the panel used to be in the
+  schedule's zone. Only the running hours still are, with the zone beside them.
+- **Status icons match Argo CD.** They use Argo CD's own colours, with plain text
+  beside them, so they look the same as the icons around them.
 - **Parking shows as it happens.** From the moment park is written, the panel
   shows Parking: first waiting for the downscaler, then the pods still
   terminating.

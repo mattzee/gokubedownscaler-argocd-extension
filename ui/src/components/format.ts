@@ -1,6 +1,5 @@
 // Times are formatted with Intl: Argo exposes plain moment (window.Moment, no
-// timezone data), and Intl can render either the viewer's zone or the
-// schedule's zone with an explicit zone label.
+// timezone data), and Intl can render any zone with an explicit zone label.
 
 interface FmtOptions {
     withDay?: boolean;
@@ -25,14 +24,14 @@ function fmt(rfc3339: string, opts?: FmtOptions): string {
     }
 }
 
-// The locale that yields NZDT/NZST for New Zealand zones; otherwise Intl picks
-// the viewer's locale.
-const zoneLocale = (tz: string): string | undefined => (tz && tz.indexOf('Pacific/Auckland') >= 0 ? 'en-NZ' : undefined);
+// The locale whose short zone names people in that region use: NZDT, BST, AEST.
+// Otherwise Intl picks the viewer's locale.
+const zoneLocale = (tz: string): string | undefined =>
+    /^(Pacific\/Auckland|Pacific\/Chatham|NZ)/.test(tz) ? 'en-NZ' : /^Europe\//.test(tz) ? 'en-GB' : /^Australia\//.test(tz) ? 'en-AU' : undefined;
 
-// An instant rendered in the schedule's zone. With no zone, it renders in the
-// viewer's zone, still labelled.
-export const schedTime = (t: string, tz: string): string => fmt(t, {tz: tz, locale: zoneLocale(tz)});
-export const schedDay = (t: string, tz: string): string => fmt(t, {withDay: true, tz: tz, locale: zoneLocale(tz)});
+// An instant in a zone, always labelled with it.
+export const zonedTimeText = (t: string, tz: string): string => fmt(t, {tz: tz, locale: zoneLocale(tz)});
+export const zonedDayText = (t: string, tz: string): string => fmt(t, {withDay: true, tz: tz, locale: zoneLocale(tz)});
 
 // How long ago, for sentences: "40 seconds ago", "9 minutes ago", "3 hours ago".
 // Empty for a missing or future time.

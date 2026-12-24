@@ -25,7 +25,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 <HeaderRow>
                     <PanelLabel />
                 </HeaderRow>
-                <div className='application-status-panel__item-name' style={{color: C.failed, marginTop: 0}}>
+                <div className='application-status-panel__item-name' style={{color: C.error, marginTop: 0}}>
                     {error}
                 </div>
             </div>
@@ -67,9 +67,9 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
                 </button>
             </HeaderRow>
             {/* __item-value gives the siblings' layout and size (flex, baseline,
-                2em). Only the colour and staleness are ours. The glyph is sized by
+                2em) and text colour. Only the staleness is ours. The glyph is sized by
                 Argo's `.application-status-panel__item-value .fa` rule. */}
-            <div className='application-status-panel__item-value' style={{color: p.color, opacity: stale ? 0.55 : 1}}>
+            <div className='application-status-panel__item-value' style={{opacity: stale ? 0.55 : 1}}>
                 {glyph(p.icon, p.color)}
                 {' ' /* Argo separates icon and text with &nbsp;, not a gap */}
                 <span>{p.label}</span>
@@ -77,7 +77,7 @@ export function StatusPanel({application, openFlyout}: StatusPanelProps) {
             {/* The caption, like "Succeeded 40 minutes ago" under LAST SYNC.
                 Argo gives __item-name `margin: auto 0`; PAUSE has no rows below
                 it, so pin the caption under the value. */}
-            <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: C.failed} : null)}>
+            <div className='application-status-panel__item-name' style={Object.assign({marginTop: 0}, stale ? {color: C.error} : null)}>
                 {stale ? "Can't reach Argo CD, so this may be out of date." : p.sub}
             </div>
         </div>

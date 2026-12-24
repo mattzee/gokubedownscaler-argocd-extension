@@ -4,13 +4,13 @@ import {usePause} from '../state/usePause';
 import type {FlyoutProps} from '../types/extensions';
 import {DUR_CODE, DURATIONS, forOrUntil, INDEFINITELY, UNTIL_WAKE} from './durations';
 import {missedLine} from '../core/services';
-import {Box, DetailRow, ScheduleBox, sectionLabel, ServicesBox, TodayBar} from './blocks';
+import {Box, ExceptionBox, ScheduleBox, sectionLabel, ServicesBox} from './blocks';
 import {FONT, glyph, interactive, NoticeBanner} from './parts';
 import {C} from './theme';
 import {view} from './view';
 
 // The flyout: the state and the one action that makes sense now on the left,
-// the schedule and today's bar on the right. One column when the panel is narrow.
+// the schedule, and any exception to it, on the right. One column when the panel is narrow.
 export function Flyout({application}: FlyoutProps) {
     const {status, error, busy, notice, act} = usePause(application);
     const [chosen, setChosen] = React.useState('2h');
@@ -40,6 +40,12 @@ export function Flyout({application}: FlyoutProps) {
         else if (p.primary === 'pause') act((a, s) => doPause(a, s, DUR_CODE[pause] || 'wake'), 'pause');
         // Clearing a misconfigured or pinned namespace removes both force keys.
         else if (p.primary === 'clear') act(doClear, 'clear');
+    };
+
+    // The exception card's link.
+    const endException = () => {
+        if (p.exception && p.exception.action === 'pause') act((a, s) => doPause(a, s, 'open'), 'pause');
+        else act(doClear, 'clear');
     };
 
     // The until-resume choice reads as the time it ends; the others as they are.
@@ -80,7 +86,7 @@ export function Flyout({application}: FlyoutProps) {
                         <div style={sectionLabel}>PAUSE · NAMESPACE {status.namespace}</div>
                         <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                             {glyph(p.icon, p.color, {fontSize: '24px'})}
-                            <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
+                            <span style={{fontSize: '26px', fontWeight: 500}}>{p.label}</span>
                         </div>
                         <div style={{fontSize: '14px', color: C['text-1'], marginTop: '12px', lineHeight: 1.5}}>{p.detail}</div>
                         {!listing && p.servicesSummary && (
@@ -91,19 +97,7 @@ export function Flyout({application}: FlyoutProps) {
                                 </a>
                             </div>
                         )}
-                        {p.showScheduleLink && (
-                            <div style={{marginTop: '14px', fontSize: '14px'}}>
-                                <a className='pz-link' {...interactive(busy ? null : () => act(doClear, 'clear'))}>
-                                    Put it back on its normal schedule ›
-                                </a>
-                            </div>
-                        )}
-                        {p.pausedRow && (
-                            <div style={{marginTop: '16px', borderTop: '1px solid ' + C.border}}>
-                                <DetailRow k='PAUSED' v={p.pausedRow} last />
-                            </div>
-                        )}
-                        {error && <div style={{fontSize: '13px', color: C.failed, marginTop: '10px'}}>{error}</div>}
+                        {error && <div style={{fontSize: '13px', color: C.error, marginTop: '10px'}}>{error}</div>}
                     </Box>
                     {listing && <ServicesBox rows={status.services || []} now={now} missed={status.missedServices} />}
                     {p.showMisconfig && (
@@ -113,7 +107,7 @@ export function Flyout({application}: FlyoutProps) {
                                 Pause and keep-running are both set, so nothing will change until one is cleared. If you're not sure which to keep, clear both and it goes back to
                                 its normal schedule.
                             </div>
-                            <div style={{fontFamily: 'ui-monospace,monospace', fontSize: '13px', color: C.failed, marginTop: '14px', lineHeight: 1.7}}>
+                            <div style={{fontFamily: 'ui-monospace,monospace', fontSize: '13px', color: C.error, marginTop: '14px', lineHeight: 1.7}}>
                                 downscaler/force-uptime
                                 <br />
                                 downscaler/force-downtime
@@ -140,8 +134,8 @@ export function Flyout({application}: FlyoutProps) {
                     )}
                 </div>
                 <div className='pz-col pz-col-side'>
-                    <ScheduleBox uptime={status.uptime} source={status.scheduleSource} timezone={status.timezone} nextChange={p.nextTransition} />
-                    <TodayBar uptime={status.uptime} timezone={status.timezone} forceUptime={status.forceUptime} forceDowntime={status.forceDowntime} now={now} />
+                    <ScheduleBox uptime={status.uptime} source={status.scheduleSource} timezone={status.timezone} nextChange={p.scheduleNext} />
+                    {p.exception && <ExceptionBox exception={p.exception} onLink={busy ? null : endException} />}
                 </div>
             </div>
         </div>

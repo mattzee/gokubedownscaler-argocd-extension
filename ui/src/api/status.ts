@@ -1,6 +1,6 @@
 import {pauseEnabled} from '../core/annotations';
 import {pausePlan} from '../core/plan';
-import {deriveStatus, pauseEventUser, scheduleSourceOf, type PauseStatus, type ScheduleSource} from '../core/status';
+import {actionUser, deriveStatus, scheduleSourceOf, type PauseStatus, type ScheduleSource} from '../core/status';
 import {endOfDay, viewerZone} from '../core/time';
 import {ANN} from '../core/annotations';
 import {parseForce} from '../core/force';
@@ -10,19 +10,19 @@ import type {Application, KubeEvent, KubeObject, ResourceNode} from '../types/ar
 import {destNamespace, getEvents, getResource, getTargetManifest, getTree, runAction, type ActionParams, type ArgoError} from './client';
 
 const WORKLOAD_KINDS: Record<string, boolean> = {'apps/Deployment': true, 'apps/StatefulSet': true, 'postgresql.cnpg.io/Cluster': true};
-// Argo CD's events for "who paused it", read once per pause rather than on
-// every 5-second refresh. Keyed by Application and the force-downtime value, so
-// a new timed pause reads them again. The list is kept for good only once it
-// holds this pause's own event, matched to the window's start; until then it
+// Argo CD's events for "who paused it" and "who resumed it", read once per pause
+// or resume rather than on every 5-second refresh. Keyed by Application, action
+// and the setting's value, so a new timed one reads them again. The list is kept
+// for good only once it holds this one's own event, matched to the window's start; until then it
 // is read again after a minute, because the event can land a moment after the
-// pause does. An open-ended pause always writes "true", so one can't be told
+// action does. An open-ended pause always writes "true", so one can't be told
 // from an earlier one: its list is read again every minute too.
 const EVENT_RETRY_MS = 60000;
 const eventCache: Record<string, {events: KubeEvent[]; found: boolean; at: number}> = {};
 
-async function pauseEvents(app: Application, ns: string, forceDowntime: string, now: number): Promise<KubeEvent[]> {
+async function actionEvents(app: Application, ns: string, action: 'pause' | 'resume', force: string, now: number): Promise<KubeEvent[]> {
     const appKey = `${app.metadata.namespace || ''}/${app.metadata.name}|`;
-    const key = appKey + forceDowntime;
+    const key = `${appKey}${action}|${force}`;
     const hit = eventCache[key];
     if (hit && (hit.found || Date.now() - hit.at < EVENT_RETRY_MS)) return hit.events;
     // No permission to read events, or Argo CD failing: carry on without a name.
@@ -32,11 +32,11 @@ async function pauseEvents(app: Application, ns: string, forceDowntime: string, 
         const msg = (e.message || '').trim();
         return e.reason === 'ResourceActionRan' && msg.slice(-target.length) === target;
     });
-    const fd = parseForce(forceDowntime, now);
+    const window = parseForce(force, now);
     Object.keys(eventCache).forEach(k => {
         if (k.indexOf(appKey) === 0) delete eventCache[k];
     });
-    eventCache[key] = {events, found: !!fd.absolute && !!pauseEventUser(events, ns, fd.from), at: Date.now()};
+    eventCache[key] = {events, found: !!window.absolute && !!actionUser(events, action, ns, window.from), at: Date.now()};
     return events;
 }
 
@@ -115,9 +115,10 @@ export async function getStatus(app: Application): Promise<PauseStatus> {
     const missed = reads.length - manifests.length;
     const now = Date.now();
     const fd = annotations[ANN.forceDowntime] || '';
+    const fu = annotations[ANN.forceUptime] || '';
     const [originals, events, source] = await Promise.all([
         ownerOriginals(app, manifests, inNs),
-        fd && parseForce(fd, now).active ? pauseEvents(app, ns, fd, now) : Promise.resolve([]),
+        parseForce(fd, now).active ? actionEvents(app, ns, 'pause', fd, now) : parseForce(fu, now).active ? actionEvents(app, ns, 'resume', fu, now) : Promise.resolve([]),
         scheduleSource(app, ns, annotations[ANN.uptime] || '')
     ]);
     const st = deriveStatus({

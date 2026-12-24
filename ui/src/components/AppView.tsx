@@ -46,7 +46,8 @@ export function AppView({application}: AppViewProps) {
     // One row per workload here, as Argo names them; the flyout groups by operator.
     const table = serviceRows(
         (status.workloads || []).map(w => Object.assign({}, w, {ownerKind: '', ownerName: ''})),
-        headingOf(status.state)
+        headingOf(status.state),
+        status.waiting
     );
 
     return (
@@ -57,7 +58,7 @@ export function AppView({application}: AppViewProps) {
                         <div style={sectionLabel}>PAUSE · NAMESPACE {status.namespace}</div>
                         <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
                             {glyph(p.icon, p.color, {fontSize: '24px'})}
-                            <span style={{fontSize: '26px', fontWeight: 500, color: p.color}}>{p.label}</span>
+                            <span style={{fontSize: '26px', fontWeight: 500}}>{p.label}</span>
                         </div>
                         <div style={{fontSize: '14px', marginTop: '12px', lineHeight: 1.5}}>{p.detail}</div>
                     </Box>
@@ -78,9 +79,11 @@ export function AppView({application}: AppViewProps) {
                         <div style={{fontSize: '14px', lineHeight: 1.6, marginBottom: '16px'}}>
                             {p.showResume
                                 ? 'Runs outside its normal hours until the time is up, then goes back to its normal schedule.'
-                                : p.primary === 'clear'
+                                : p.showMisconfig
                                   ? 'Two settings on this namespace conflict. Clear them first, from the PAUSE item at the top of the page.'
-                                  : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
+                                  : p.primary === 'clear'
+                                    ? 'A setting on this namespace keeps it as it is. Clear it first, from the PAUSE item at the top of the page.'
+                                    : `You can't resume on demand while the namespace is ${p.label.toLowerCase()}.`}
                         </div>
                         {p.showResume && (
                             <div role='radiogroup' aria-label='Resume for' style={{display: 'flex', flexWrap: 'wrap', gap: '8px'}}>
@@ -100,7 +103,7 @@ export function AppView({application}: AppViewProps) {
                                 </span>
                             </div>
                         )}
-                        {error && <div style={{fontSize: '13px', color: C.failed, marginTop: '14px'}}>{error}</div>}
+                        {error && <div style={{fontSize: '13px', color: C.error, marginTop: '14px'}}>{error}</div>}
                     </Box>
                 </div>
                 <div className='pz-col pz-col-side'>
@@ -144,10 +147,7 @@ export function AppView({application}: AppViewProps) {
                                         <span role='cell' style={cols[2]}>
                                             {`${w.ready} / ${w.desired}`}
                                         </span>
-                                        <span
-                                            role='cell'
-                                            style={Object.assign({display: 'flex', alignItems: 'center', gap: '8px', color: s.color}, cols[3])}
-                                            title={countText(r) || undefined}>
+                                        <span role='cell' style={Object.assign({display: 'flex', alignItems: 'center', gap: '8px'}, cols[3])} title={countText(r) || undefined}>
                                             {glyph(s.icon, s.color)}
                                             {s.word}
                                         </span>

@@ -2,7 +2,8 @@
 <!--
   Harness page for the e2e specs. ?react=16|19 picks the host (Argo CD 3.4 or
   3.5 globals); ?framing=raw|try picks how the built bundle is loaded. See
-  host/harness-core.js.
+  host/harness-core.js. ?styles=argo adds Argo CD's icons, font and styles, for
+  the screen tests.
 -->
 <html>
     <head>
@@ -12,6 +13,20 @@
     <body>
         <div id="root"></div>
         <script>
+            if (new URLSearchParams(location.search).get('styles') === 'argo') {
+                for (const href of [
+                    '/node_modules/@fortawesome/fontawesome-free/css/all.min.css',
+                    '/node_modules/@fontsource/heebo/400.css',
+                    '/node_modules/@fontsource/heebo/500.css',
+                    '/node_modules/@fontsource/heebo/600.css',
+                    '/test/screens/argo.css'
+                ]) {
+                    const link = document.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = href;
+                    document.head.appendChild(link);
+                }
+            }
             const react = new URLSearchParams(location.search).get('react') === '16' ? '16' : '19';
             const host = document.createElement('script');
             host.src = 'host/dist/host-react' + react + '.js';

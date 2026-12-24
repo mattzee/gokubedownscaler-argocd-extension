@@ -99,22 +99,27 @@ export function lastScheduledChange(ws: UptimeWindow[], at: number): number | nu
     return null;
 }
 
-// The stretches of one local day, start to end, each up or down by the
-// schedule. dayStart and dayEnd are the day's real instants, so a
-// daylight-saving day is 23 or 25 hours long.
-export interface DaySpan {
-    from: number;
-    to: number;
-    up: boolean;
-}
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const clock = (mins: number): string => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 
-export function daySpans(ws: UptimeWindow[], dayStart: number, dayEnd: number): DaySpan[] {
-    const spans: DaySpan[] = [];
-    for (let t = dayStart; t < dayEnd; t += MIN) {
-        const up = isUp(ws, t);
-        const last = spans[spans.length - 1];
-        if (last && last.up === up) last.to = t + MIN;
-        else spans.push({from: t, to: t + MIN, up});
+// The running hours in plain words: "Every day, all day", "Mon-Fri 07:00-19:00".
+// The zone is left out, because it has a row of its own, unless the spans are in
+// different zones. A value this parser can't read is shown as it is written.
+export function runningHours(uptime: string): string {
+    let ws: UptimeWindow[];
+    try {
+        ws = parseUptime(uptime);
+    } catch {
+        return uptime;
     }
-    return spans;
+    if (!ws.length) return 'None, only on demand';
+    const oneZone = ws.every(w => w.tz === ws[0].tz);
+    return ws
+        .map(w => {
+            const everyDay = [0, 1, 2, 3, 4, 5, 6].every(d => dayInRange(d, w.dayStart, w.dayEnd));
+            const days = everyDay ? 'Every day' : w.dayStart === w.dayEnd ? DAY_NAMES[w.dayStart] : `${DAY_NAMES[w.dayStart]}-${DAY_NAMES[w.dayEnd]}`;
+            const hours = w.from === 0 && w.to === 24 * 60 ? ', all day' : ` ${clock(w.from)}-${clock(w.to)}`;
+            return days + hours + (oneZone ? '' : ` ${w.tz}`);
+        })
+        .join('; ');
 }

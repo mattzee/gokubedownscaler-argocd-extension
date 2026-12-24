@@ -12,7 +12,8 @@ The extension lets people pause a namespace outside its running hours and resume
 
 - It must look like Argo CD. Use Argo's own markup, spacing, type and glyphs, so nobody can tell it's an extension. Where Argo already has a pattern, copy it.
 - Every screen has to work in both of Argo's themes, light and dark, and in Auto, which follows the system setting.
-- Text and icons need WCAG AA contrast, 4.5:1 against their background. Argo's own palette misses this in a few places, so we use darker or lighter shades of the same hues (agreed, not built yet). See [design-system.md](design-system.md).
+- Status icons use Argo's own colours, and the word beside an icon is plain text, as in Argo. The word carries the meaning, so nobody has to rely on the colour.
+- Text needs WCAG AA contrast, 4.5:1 against its background. Links, labels and error messages use darker or lighter shades of Argo's hues to reach it. See [design-system.md](design-system.md).
 - Use plain words: "namespace" and "services", never "environment", "workloads" or "force keys". See [wording.md](wording.md).
 
 ## How it's wired
