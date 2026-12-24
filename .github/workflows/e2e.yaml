@@ -34,6 +34,13 @@ jobs:
       DOWNSCALER_REPO: https://github.com/mattzee/GoKubeDownscaler.git
       DOWNSCALER_REF: d0c0dfc23ad7d207ac8752f467f97970429946c9
     steps:
+      # The images and the Go build need more room than the machine has free. Nothing
+      # here uses the Android, .NET or Haskell tools it comes with.
+      - name: Free up disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -105,3 +112,4 @@ jobs:
           kubectl -n argocd logs deploy/argocd-repo-server --tail=60 || true
           kubectl describe nodes | grep -A 12 'Allocated resources' || true
           free -m
+          df -h /
