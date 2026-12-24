@@ -107,7 +107,8 @@ public and has GitHub Pages turned on, the screens from `main` are also at
 <https://mattzee.github.io/gokubedownscaler-argocd-extension/>.
 
 The end-to-end tests also run on GitHub, on a new kind cluster, when a pull request changes
-something they cover. Their report is attached as `pictures-of-every-live-test`. The
+something they cover. "Open the live test report" on the summary page opens their report in
+your browser, with a picture of every screen under its test. The
 workflow builds GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
 in [`.github/workflows/e2e.yaml`](.github/workflows/e2e.yaml).
 

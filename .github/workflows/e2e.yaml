@@ -87,15 +87,28 @@ jobs:
           fail-on-error: false
           fail-on-empty: false
 
-      # A picture of every screen under its test, and a trace if one failed.
-      - name: Upload the report
+      # One web page with a picture of every screen under its test, and a trace if one
+      # failed. Not zipped, so it opens in the browser.
+      - name: Make the report page
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          make report-page
+          mv allure-report/index.html live-test-report.html
+
+      - name: Upload the report page
+        id: report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pictures-of-every-live-test
-          path: ui/test/e2e/playwright-report
+          path: live-test-report.html
+          archive: false
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Link to the report page
+        if: ${{ !cancelled() && steps.report.outputs.artifact-url }}
+        run: echo "[Open the live test report](${{ steps.report.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
 
       # The parts that explain most failures, so nobody has to download anything.
       - name: Print the cluster's state
