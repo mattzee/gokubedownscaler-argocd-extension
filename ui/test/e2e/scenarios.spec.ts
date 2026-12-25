@@ -154,7 +154,8 @@ test.describe('by hand', () => {
             await picture(page, 'Running on demand');
         });
         await test.step('keep it running for four hours instead', async () => {
-            await page.getByRole('radio', {name: '4h'}).click();
+            // While its services start, the flyout offers a pause, which has a 4h too.
+            await page.getByRole('radiogroup', {name: 'Keep running for'}).getByRole('radio', {name: '4h'}).click({timeout: MIN});
             await clickAction(page, /^KEEP RUNNING FOR 4H/);
             await expect.poll(() => windowEnd(ns.annotations()[FORCE_UP]), {timeout: 30_000}).toBeGreaterThan(firstEnd + 60 * MIN);
             await expect(page.getByText('Applying…')).toHaveCount(0);
