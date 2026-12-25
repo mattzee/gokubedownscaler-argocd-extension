@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   workflow_call: # the release runs the same checks first
 
 permissions:
@@ -53,7 +54,7 @@ jobs:
         run: npm run test:unit
 
       # The ui in a harness with a fake Argo CD API. The end-to-end tests need a
-      # real cluster, so they have a workflow of their own (e2e.yaml).
+      # real cluster, so they have a job of their own below.
       - name: "integration: ui on React 16 and 19, mocked Argo CD"
         if: ${{ !cancelled() }}
         working-directory: ui
@@ -111,30 +112,77 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # One web page with all the results, and a screenshot and trace of each
-      # browser test that failed. Not zipped, so it opens in the browser.
-      - name: Make the report page
+      # For the one test report, which the report job in ci.yaml makes.
+      - name: Save the results
         if: ${{ !cancelled() }}
-        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-ci
+          path: reports
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Tarball and bundle
+        run: |
+          make dist VERSION=ci
+          make dist-check
+
+  # The live tests take over half an hour, so a pull request that only changes
+  # docs skips them.
+  changes:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      live: ${{ steps.changed.outputs.live }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the pull request's merge commit and what it merges into
+
+      - id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] ||
+            ! git diff --quiet HEAD^1 -- .github/workflows .github/kind actions e2e-setup examples ui Makefile; then
+            echo "live=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.live == 'true'
+    uses: ./.github/workflows/e2e.yaml
+
+  # One web page with every test from the jobs above, a picture of every live
+  # screen, and a screenshot and trace of each browser test that failed. Not
+  # zipped, so it opens in the browser.
+  report:
+    needs: [test, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          path: reports
+          merge-multiple: true
+
+      - name: Make the report page
         run: |
           make report-page
           mv allure-report/index.html test-report.html
 
       - name: Upload the report page
         id: report
-        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: test-report.html
           archive: false
-          if-no-files-found: ignore
           retention-days: 14
 
       - name: Link to the report page
-        if: ${{ !cancelled() && steps.report.outputs.artifact-url }}
         run: echo "[Open the test report](${{ steps.report.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Tarball and bundle
-        run: |
-          make dist VERSION=ci
-          make dist-check

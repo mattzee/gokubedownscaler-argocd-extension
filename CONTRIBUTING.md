@@ -101,15 +101,14 @@ add `VIDEO=1`. The videos are in `reports/e2e-files/`. The next run replaces the
 so copy the ones you want to keep.
 
 On GitHub, every run lists its tests on the summary page. "Open the test report" there
-opens the full report in your browser. The screens are attached as
+opens one report with every test in your browser. The screens are attached as
 `pictures-of-every-screen`: download it, unzip it and open `index.html`. Once this repo is
 public and has GitHub Pages turned on, the screens from `main` are also at
 <https://mattzee.github.io/gokubedownscaler-argocd-extension/>.
 
 The end-to-end tests also run on GitHub, on a new kind cluster, when a pull request changes
-something they cover. "Open the live test report" on the summary page opens their report in
-your browser, with a picture of every screen under its test. The
-workflow builds GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
+something they cover. They are in the same test report, with a picture of every screen under
+its test, so on those pull requests the report is ready once they finish. The workflow builds GoKubeDownscaler from a fixed commit: to test against a newer one, change `DOWNSCALER_REF`
 in [`.github/workflows/e2e.yaml`](.github/workflows/e2e.yaml).
 
 ## Commit hooks

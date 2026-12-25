@@ -22,14 +22,16 @@
 #                (brew install lua); the run-action cases only see "now"
 set -uo pipefail
 cd "$(dirname "$0")"
+RESULTS=../../reports/actions.xml
 
 # Regenerate the ConfigMap from the .lua sources so the test never runs stale Lua.
 bash ../render.sh >/dev/null || { echo "render.sh failed"; exit 1; }
 CM=argocd-cm.yaml
 
-pass=0; fail=0
-ok()   { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
-bad()  { fail=$((fail+1)); printf '  FAIL %s\n       %s\n' "$1" "$2"; }
+pass=0; fail=0; cases=""
+xml()  { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+ok()   { pass=$((pass+1)); printf '  ok   %s\n' "$1"; cases+="<testcase classname=\"actions\" name=\"$(xml "$1")\"/>"$'\n'; }
+bad()  { fail=$((fail+1)); printf '  FAIL %s\n       %s\n' "$1" "$2"; cases+="<testcase classname=\"actions\" name=\"$(xml "$1")\"><failure message=\"$(xml "$2")\"/></testcase>"$'\n'; }
 
 # argocd prints JSON info logs on stderr; keep only the payload.
 list_actions() { argocd admin settings resource-overrides list-actions "fixtures/$1.yaml" --argocd-cm-path "$CM" 2>&1 | grep -v '"level":"info"'; }
@@ -185,4 +187,9 @@ fi
 
 echo
 echo "$pass passed, $fail failed"
+
+# The same results as a file, for the test report.
+mkdir -p "$(dirname "$RESULTS")"
+printf '<testsuites>\n<testsuite name="actions" tests="%s" failures="%s">\n%s</testsuite>\n</testsuites>\n' "$((pass+fail))" "$fail" "$cases" > "$RESULTS"
+
 [ "$fail" -eq 0 ]
